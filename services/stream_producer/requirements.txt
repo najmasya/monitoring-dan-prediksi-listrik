@@ -1,3 +1,0 @@
-confluent-kafka>=2.5
-psycopg[binary]>=3.2
-prometheus-client>=0.20
