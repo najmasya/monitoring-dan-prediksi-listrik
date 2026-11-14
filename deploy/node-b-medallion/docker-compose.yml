@@ -1,0 +1,158 @@
+# Laptop 2 - MEDALLION: MinIO (Bronze/Silver/Gold), Airflow, Quality Gate
+# Jalankan: make up NODE=b
+name: energy-intel-node-b
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-airflow-common: &airflow-common
+  build: { context: ../../airflow }
+  image: energy-intel/airflow:${IMAGE_TAG:-dev}
+  restart: unless-stopped
+  logging: *logging
+  networks: [net]
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment: &airflow-env
+    TZ: ${TZ}
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
+    # --- dipakai DAG ---
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+    MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+    LAKE_BUCKET: ${LAKE_BUCKET}
+    DQ_BUCKET: ${DQ_BUCKET}
+    QUARANTINE_BUCKET: ${QUARANTINE_BUCKET}
+    DQ_FAIL_THRESHOLD: ${DQ_FAIL_THRESHOLD}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+    JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+    BATCH_INGEST_URL: http://${NODE_A_TS_IP:?isi NODE_A_TS_IP}:8081
+    TRAINER_URL: http://${NODE_C_TS_IP:?isi NODE_C_TS_IP}:8082
+    MLFLOW_TRACKING_URI: http://${NODE_C_TS_IP}:5000
+    INFERENCE_URL: http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000
+    SERVING_PG_HOST: ${NODE_D_TS_IP}
+    SERVING_PG_PORT: "5432"
+    SERVING_PG_DB: ${SERVING_DB_NAME}
+    SERVING_PG_USER: app_writer
+    SERVING_PG_PASSWORD: ${SERVING_WRITER_PASSWORD}
+  volumes:
+    - ../../airflow/dags:/opt/airflow/dags
+    - ../../airflow/plugins:/opt/airflow/plugins
+    - airflow_logs:/opt/airflow/logs
+
+networks:
+  net:
+    name: energy-intel-b
+
+volumes:
+  pg_airflow:
+  minio_data:
+  airflow_logs:
+
+services:
+  postgres:            # metadata Airflow saja (bukan serving)
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+    volumes:
+      - pg_airflow:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "${NODE_B_TS_IP:-127.0.0.1}:9000:9000"   # S3 API (A, C, D mengakses ini)
+      - "${NODE_B_TS_IP:-127.0.0.1}:9001:9001"   # Console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    restart: "no"
+    networks: [net]
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+      MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+      LAKE_BUCKET: ${LAKE_BUCKET}
+      MLFLOW_BUCKET: ${MLFLOW_BUCKET}
+      DQ_BUCKET: ${DQ_BUCKET}
+      QUARANTINE_BUCKET: ${QUARANTINE_BUCKET}
+    entrypoint: ["/bin/sh", "/init/init-buckets.sh"]
+    volumes:
+      - ../../infra/minio/init-buckets.sh:/init/init-buckets.sh:ro
+
+  airflow-init:
+    <<: *airflow-common
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create --username "$${AIRFLOW_ADMIN_USER}" --password "$${AIRFLOW_ADMIN_PASSWORD}" \
+          --firstname Admin --lastname User --role Admin --email admin@example.com || true
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "${NODE_B_TS_IP:-127.0.0.1}:8080:8080"
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s

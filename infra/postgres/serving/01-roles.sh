@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<EOSQL
+CREATE ROLE app_writer LOGIN PASSWORD '${SERVING_WRITER_PASSWORD}';
+CREATE ROLE serving_ro LOGIN PASSWORD '${SERVING_RO_PASSWORD}';
+EOSQL

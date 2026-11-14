@@ -1,0 +1,89 @@
+# Laptop 3 - TRAIN: MLflow (tracking + registry), training, batch inference
+# Jalankan: make up NODE=c   (MinIO di Node B harus sudah hidup)
+name: energy-intel-node-c
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+networks:
+  net:
+    name: energy-intel-c
+
+volumes:
+  pg_mlflow:
+
+services:
+  postgres-mlflow:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${MLFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${MLFLOW_DB_NAME}
+    volumes:
+      - pg_mlflow:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mlflow:
+    build: { context: ../../services/mlflow }
+    image: energy-intel/mlflow:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-mlflow: { condition: service_healthy }
+    environment:
+      # artefak model diproxy lewat MLflow -> klien (Node D) cukup tahu URL MLflow
+      MLFLOW_S3_ENDPOINT_URL: http://${NODE_B_TS_IP:?isi NODE_B_TS_IP}:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_APP_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_APP_SECRET_KEY}
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://${MLFLOW_DB_USER}:${MLFLOW_DB_PASSWORD}@postgres-mlflow:5432/${MLFLOW_DB_NAME}
+      --serve-artifacts
+      --artifacts-destination s3://${MLFLOW_BUCKET}/
+    ports:
+      - "${NODE_C_TS_IP:-127.0.0.1}:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:5000/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  trainer:             # dipanggil Airflow: POST /train, POST /batch-inference
+    build: { context: ../../services/trainer }
+    image: energy-intel/trainer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      mlflow: { condition: service_healthy }
+    ports:
+      - "${NODE_C_TS_IP:-127.0.0.1}:8082:8082"
+    environment:
+      TZ: ${TZ}
+      PORT: "8082"
+      JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS}
+      TRAIN_SPLIT: ${TRAIN_SPLIT}
+      TRAIN_SEED: ${TRAIN_SEED}
+      MINIO_ENDPOINT: http://${NODE_B_TS_IP}:9000
+      MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+      LAKE_BUCKET: ${LAKE_BUCKET}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8082/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

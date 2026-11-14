@@ -1,0 +1,22 @@
+// Tempel di Tailscale Admin Console > Access controls. Prinsip: least privilege antar-node.
+{
+  "tagOwners": {
+    "tag:node-a": ["autogroup:admin"],
+    "tag:node-b": ["autogroup:admin"],
+    "tag:node-c": ["autogroup:admin"],
+    "tag:node-d": ["autogroup:admin"],
+  },
+  "acls": [
+    // A (stream/batch) -> MinIO (bronze), Inference API
+    {"action": "accept", "src": ["tag:node-a"], "dst": ["tag:node-b:9000", "tag:node-d:8000"]},
+    // B (Airflow) -> job runner A & C, MLflow, Postgres serving (publish gold)
+    {"action": "accept", "src": ["tag:node-b"], "dst": ["tag:node-a:8081", "tag:node-c:8082", "tag:node-c:5000", "tag:node-d:5432"]},
+    // C (train) -> MinIO (baca gold, simpan artefak)
+    {"action": "accept", "src": ["tag:node-c"], "dst": ["tag:node-b:9000"]},
+    // D (serve) -> MLflow (load champion)
+    {"action": "accept", "src": ["tag:node-d"], "dst": ["tag:node-c:5000"]},
+    // Anggota tim -> UI/endpoint untuk demo & debugging
+    {"action": "accept", "src": ["autogroup:member"], "dst": [
+      "tag:node-a:8081", "tag:node-b:8080,9001", "tag:node-c:5000,8082", "tag:node-d:8000,8001,8501"]},
+  ],
+}

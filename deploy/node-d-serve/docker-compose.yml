@@ -1,0 +1,108 @@
+# Laptop 4 - SERVE: Postgres serving, Inference API, Serving API, Dashboard
+# Jalankan: make up NODE=d
+name: energy-intel-node-d
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+networks:
+  net:
+    name: energy-intel-d
+
+volumes:
+  pg_serving:
+
+services:
+  postgres-serving:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${SERVING_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${SERVING_DB_ADMIN_PASSWORD}
+      POSTGRES_DB: ${SERVING_DB_NAME}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD}
+      SERVING_RO_PASSWORD: ${SERVING_RO_PASSWORD}
+    ports:   # Node B (publish gold) mengakses ini via Tailscale
+      - "${NODE_D_TS_IP:-127.0.0.1}:5432:5432"
+    volumes:
+      - pg_serving:/var/lib/postgresql/data
+      - ../../infra/postgres/serving:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  inference-api:
+    build: { context: ../../services/inference_api }
+    image: energy-intel/inference-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-serving: { condition: service_healthy }
+    ports:   # Consumer (Node A) memanggil POST /predict
+      - "${NODE_D_TS_IP:-127.0.0.1}:8000:8000"
+    environment:
+      TZ: ${TZ}
+      PORT: "8000"
+      MLFLOW_TRACKING_URI: http://${NODE_C_TS_IP:?isi NODE_C_TS_IP}:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS}
+      PG_HOST: postgres-serving
+      PG_DB: ${SERVING_DB_NAME}
+      PG_USER: app_writer
+      PG_PASSWORD: ${SERVING_WRITER_PASSWORD}
+    healthcheck:   # /health harus tetap 200 (status degraded) walau MLflow belum hidup
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8000/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  serving-api:
+    build: { context: ../../services/serving_api }
+    image: energy-intel/serving-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-serving: { condition: service_healthy }
+    ports:
+      - "${NODE_D_TS_IP:-127.0.0.1}:8001:8001"
+    environment:
+      TZ: ${TZ}
+      PORT: "8001"
+      PG_HOST: postgres-serving
+      PG_DB: ${SERVING_DB_NAME}
+      PG_USER: serving_ro            # read-only
+      PG_PASSWORD: ${SERVING_RO_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8001/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dashboard:
+    build: { context: ../../services/dashboard }
+    image: energy-intel/dashboard:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      serving-api: { condition: service_healthy }
+    ports:
+      - "${NODE_D_TS_IP:-127.0.0.1}:8501:8501"
+    environment:
+      TZ: ${TZ}
+      SERVING_API_URL: http://serving-api:8001
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8501/_stcore/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

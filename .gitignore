@@ -1,0 +1,43 @@
+# ---- Secrets (JANGAN PERNAH commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+tailscale-authkey*
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.ipynb_checkpoints/
+
+# ---- Data & artefak lokal (data hidup di volume Docker / MinIO) ----
+data/
+*.parquet
+*.csv
+!tests/fixtures/*.csv
+mlruns/
+mlartifacts/
+*.joblib
+*.pkl
+
+# ---- Airflow ----
+airflow/logs/
+airflow/airflow.db
+airflow/airflow-webserver.pid
+
+# ---- Docker override lokal ----
+docker-compose.override.yml
+
+# ---- Editor / OS ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
