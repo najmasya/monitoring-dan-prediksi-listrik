@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alert.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+
+  - job_name: minio
+    metrics_path: /minio/v2/metrics/node
+    static_configs:
+      - targets: ["minio1:9000", "minio2:9000", "minio3:9000", "minio4:9000"]
+
+  - job_name: postgres
+    static_configs: [{ targets: ["postgres-exporter:9187"] }]
+
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{ targets: ["redpanda:9644"] }]
+
+  - job_name: apps
+    static_configs:
+      - targets:
+          - ingestion:8000
+          - stream-producer:8000
+          - consumer:8000
+          - ml-forecast:8000
+          - api:8000

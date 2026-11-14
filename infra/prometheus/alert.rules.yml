@@ -1,0 +1,16 @@
+groups:
+  - name: dabd
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Target {{ $labels.instance }} (job {{ $labels.job }}) mati"
+
+      - alert: HighDeadLetterRate
+        expr: increase(dabd_consumer_dlq_total[5m]) > 10
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Consumer mengirim >10 pesan ke DLQ dalam 5 menit"
