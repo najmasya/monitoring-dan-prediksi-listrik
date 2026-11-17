@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+
+def _find_schemas_dir() -> Path:
+    candidates = [
+        Path.cwd() / "schemas",
+        Path(__file__).resolve().parents[2] / "schemas",
+        Path(__file__).resolve().parents[3] / "schemas",
+        Path("/srv/schemas"),
+        Path("/app/schemas"),
+    ]
+    for c in candidates:
+        if c.exists() and (c / "envelope.json").exists():
+            return c
+    raise FileNotFoundError(
+        f"Direktori schemas tidak ditemukan. Lokasi yang diperiksa: {[str(c) for c in candidates]}"
+    )
+
+class SchemaValidator:
+    def __init__(self, schemas_dir: Path | str | None = None) -> None:
+        if schemas_dir is None:
+            self.schemas_dir = _find_schemas_dir()
+        else:
+            self.schemas_dir = Path(schemas_dir)
+
+        self._validators: dict[str, jsonschema.Draft7Validator] = {}
+        self._load_schemas()
+
+    def _load_schemas(self) -> None:
+        schema_names = ["envelope", "demand", "generation", "fuel_generation", "dlq"]
+        for name in schema_names:
+            file_path = self.schemas_dir / f"{name}.json"
+            if not file_path.exists():
+                raise FileNotFoundError(f"File schema '{file_path}' tidak ditemukan.")
+            with open(file_path, "r", encoding="utf-8") as f:
+                schema_json = json.load(f)
+            self._validators[name] = jsonschema.Draft7Validator(schema_json)
+
+    def validate_envelope(self, event: dict[str, Any]) -> tuple[bool, str | None]:
+        validator = self._validators["envelope"]
+        errors = list(validator.iter_errors(event))
+        if errors:
+            msg = "; ".join(f"{e.path}: {e.message}" for e in errors)
+            return False, f"Envelope validation error: {msg}"
+        return True, None
+
+    def validate_payload(self, topic: str, data: dict[str, Any]) -> tuple[bool, str | None]:
+        if topic not in self._validators:
+            return False, f"Tidak ada schema untuk topic '{topic}'"
+        validator = self._validators[topic]
+        errors = list(validator.iter_errors(data))
+        if errors:
+            msg = "; ".join(f"{e.path}: {e.message}" for e in errors)
+            return False, f"Payload validation error [{topic}]: {msg}"
+        return True, None
+
+    def validate_event(self, topic: str, event: dict[str, Any]) -> tuple[bool, str | None]:
+
+        ok_env, err_env = self.validate_envelope(event)
+        if not ok_env:
+            return False, err_env
+
+        data = event.get("data")
+        if not isinstance(data, dict):
+            return False, "Field 'data' harus berupa JSON object"
+
+        return self.validate_payload(topic, data)
+
+_GLOBAL_VALIDATOR: SchemaValidator | None = None
+
+def get_validator(schemas_dir: Path | str | None = None) -> SchemaValidator:
+    global _GLOBAL_VALIDATOR
+    if _GLOBAL_VALIDATOR is None or schemas_dir is not None:
+        _GLOBAL_VALIDATOR = SchemaValidator(schemas_dir)
+    return _GLOBAL_VALIDATOR

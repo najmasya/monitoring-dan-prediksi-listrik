@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EventEnvelope",
+  "description": "Standard Event Contract envelope for all electricity telemetry and replay streams",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_time",
+    "ingest_time",
+    "payload_version",
+    "source",
+    "partition_key",
+    "stream_type",
+    "data"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Deterministic unique identifier for the event observation (e.g. topic:zone:event_time)",
+      "minLength": 1
+    },
+    "event_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Observation timestamp from the primary data source in ISO 8601 UTC format"
+    },
+    "ingest_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the producer processed/dispatched the event in ISO 8601 UTC format"
+    },
+    "payload_version": {
+      "type": "string",
+      "description": "Semantic version of the payload contract structure",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source origin of the data event (e.g. electricity_maps_replay)",
+      "minLength": 1
+    },
+    "partition_key": {
+      "type": "string",
+      "description": "Partition key for Kafka topic routing, typically the geographic zone identifier (e.g. ID)",
+      "minLength": 1
+    },
+    "stream_type": {
+      "type": "string",
+      "description": "Type of stream (replay for historical backfill/simulated stream, telemetry for real-time)",
+      "enum": ["replay", "simulated_stream", "live_telemetry"]
+    },
+    "data": {
+      "type": "object",
+      "description": "Topic-specific payload data"
+    }
+  },
+  "additionalProperties": false
+}
