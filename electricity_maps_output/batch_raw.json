@@ -1,0 +1,3099 @@
+{
+  "electricity-mix/past-range": {
+    "zone": "ID",
+    "temporalGranularity": "hourly",
+    "unit": "MW",
+    "data": [
+      {
+        "datetime": "2026-11-14T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1859.106,
+          "biomass": 3548.502,
+          "coal": 41905.684,
+          "wind": 13.249,
+          "solar": 91.704,
+          "hydro": 3849.452,
+          "gas": 7101.682,
+          "oil": 1635.588,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1867.317,
+          "biomass": 3590.816,
+          "coal": 41976.95,
+          "wind": 22.144,
+          "solar": 91.704,
+          "hydro": 3738.842,
+          "gas": 7388.758,
+          "oil": 1422.931,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1868.379,
+          "biomass": 3424.443,
+          "coal": 42571.5,
+          "wind": 30.373,
+          "solar": 91.704,
+          "hydro": 3458.163,
+          "gas": 6470.068,
+          "oil": 1352.047,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.601Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1880.533,
+          "biomass": 3526.746,
+          "coal": 40276.918,
+          "wind": 82.52,
+          "solar": 91.704,
+          "hydro": 3193.361,
+          "gas": 6777.174,
+          "oil": 1360.217,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1889.69,
+          "biomass": 3540.612,
+          "coal": 39744.098,
+          "wind": 72.417,
+          "solar": 91.704,
+          "hydro": 3228.108,
+          "gas": 6812.816,
+          "oil": 1443.995,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1919.487,
+          "biomass": 3538.436,
+          "coal": 39573.402,
+          "wind": 127.871,
+          "solar": 91.704,
+          "hydro": 3290.655,
+          "gas": 6540.265,
+          "oil": 1367.251,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1931.648,
+          "biomass": 3463.891,
+          "coal": 39139.168,
+          "wind": 116.582,
+          "solar": 91.704,
+          "hydro": 3402.263,
+          "gas": 6350.403,
+          "oil": 1342.415,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.660Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1936.815,
+          "biomass": 3482.556,
+          "coal": 38274.953,
+          "wind": 111.867,
+          "solar": 18.5,
+          "hydro": 3116.371,
+          "gas": 5269.643,
+          "oil": 1109.007,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1937.445,
+          "biomass": 3540.347,
+          "coal": 38628.977,
+          "wind": 152.904,
+          "solar": 0,
+          "hydro": 3110.116,
+          "gas": 5032.001,
+          "oil": 1077.695,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-14T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1936.374,
+          "biomass": 3477.515,
+          "coal": 39551.4,
+          "wind": 150.19,
+          "solar": 69.18,
+          "hydro": 3309.439,
+          "gas": 5281.334,
+          "oil": 865.042,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1933.061,
+          "biomass": 3535.929,
+          "coal": 38782.836,
+          "wind": 161.922,
+          "solar": 120.155,
+          "hydro": 2927.406,
+          "gas": 5184.69,
+          "oil": 908.422,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:19:59.111Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1921.999,
+          "biomass": 3530.014,
+          "coal": 38922.664,
+          "wind": 165.108,
+          "solar": 203.468,
+          "hydro": 3147.471,
+          "gas": 5021.507,
+          "oil": 896.229,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1908.366,
+          "biomass": 3434.539,
+          "coal": 38366.62,
+          "wind": 152.243,
+          "solar": 315.821,
+          "hydro": 3168.037,
+          "gas": 5215.696,
+          "oil": 951.349,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1896.664,
+          "biomass": 3380.282,
+          "coal": 38467.082,
+          "wind": 144.337,
+          "solar": 291.363,
+          "hydro": 2996.705,
+          "gas": 5190.419,
+          "oil": 1068.989,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:01.976Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1871.899,
+          "biomass": 3378.09,
+          "coal": 38363.39,
+          "wind": 88.572,
+          "solar": 295.615,
+          "hydro": 2812.446,
+          "gas": 5151.585,
+          "oil": 1199.277,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1859.834,
+          "biomass": 3371.127,
+          "coal": 38405.355,
+          "wind": 87.81,
+          "solar": 554.49,
+          "hydro": 2855.378,
+          "gas": 4694.774,
+          "oil": 1203.107,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1832.063,
+          "biomass": 3408.624,
+          "coal": 39236.902,
+          "wind": 99.239,
+          "solar": 565.299,
+          "hydro": 2830.836,
+          "gas": 5474.117,
+          "oil": 1110.679,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1830.035,
+          "biomass": 3410.975,
+          "coal": 39774.375,
+          "wind": 100.533,
+          "solar": 507.402,
+          "hydro": 2965.752,
+          "gas": 5615.309,
+          "oil": 1106.213,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1846.408,
+          "biomass": 3387.77,
+          "coal": 40160.207,
+          "wind": 109.566,
+          "solar": 449.099,
+          "hydro": 2987.746,
+          "gas": 5469.616,
+          "oil": 1004.907,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1846.408,
+          "biomass": 3471.807,
+          "coal": 40808.65,
+          "wind": 103.155,
+          "solar": 318.825,
+          "hydro": 3141.304,
+          "gas": 5221.451,
+          "oil": 1070.888,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1858.91,
+          "biomass": 3603.096,
+          "coal": 40731.605,
+          "wind": 104.501,
+          "solar": 345.554,
+          "hydro": 3166.482,
+          "gas": 5375.21,
+          "oil": 1196.666,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1865.716,
+          "biomass": 3651.232,
+          "coal": 41313.355,
+          "wind": 42.927,
+          "solar": 142.551,
+          "hydro": 3350.122,
+          "gas": 6289.175,
+          "oil": 1192.481,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1856.523,
+          "biomass": 3656.737,
+          "coal": 41467.305,
+          "wind": 32.122,
+          "solar": 91.704,
+          "hydro": 3954.911,
+          "gas": 7176.376,
+          "oil": 1629.071,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1855.853,
+          "biomass": 3570.452,
+          "coal": 41238.02,
+          "wind": 32.655,
+          "solar": 91.704,
+          "hydro": 3913.431,
+          "gas": 7217.376,
+          "oil": 1654.66,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:10.396Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1867.651,
+          "biomass": 3575.301,
+          "coal": 40349.81,
+          "wind": 19.312,
+          "solar": 91.704,
+          "hydro": 3771.122,
+          "gas": 6790.937,
+          "oil": 1630.518,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1875.863,
+          "biomass": 3616.421,
+          "coal": 40006.81,
+          "wind": 27.564,
+          "solar": 91.704,
+          "hydro": 3695.268,
+          "gas": 7065.401,
+          "oil": 1411.999,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1873.065,
+          "biomass": 3487.357,
+          "coal": 40669.727,
+          "wind": 28.965,
+          "solar": 91.704,
+          "hydro": 3390.435,
+          "gas": 6131.891,
+          "oil": 1346.976,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1873.605,
+          "biomass": 3682.286,
+          "coal": 39994.344,
+          "wind": 89.829,
+          "solar": 91.704,
+          "hydro": 3293.576,
+          "gas": 6356.624,
+          "oil": 1389.285,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.455Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1885.688,
+          "biomass": 3674.376,
+          "coal": 40743.824,
+          "wind": 77.971,
+          "solar": 91.704,
+          "hydro": 3195.619,
+          "gas": 7132.621,
+          "oil": 1453.163,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1915.486,
+          "biomass": 3672.2,
+          "coal": 40848.37,
+          "wind": 133.425,
+          "solar": 91.704,
+          "hydro": 3263.533,
+          "gas": 6868.822,
+          "oil": 1372.435,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1924.739,
+          "biomass": 3669.251,
+          "coal": 40146.64,
+          "wind": 127.361,
+          "solar": 91.704,
+          "hydro": 3469.03,
+          "gas": 6455.533,
+          "oil": 1342.381,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1929.906,
+          "biomass": 3679.31,
+          "coal": 40097.777,
+          "wind": 122.517,
+          "solar": 86.237,
+          "hydro": 3371.589,
+          "gas": 5762.08,
+          "oil": 1159.578,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.068Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1930.535,
+          "biomass": 3737.702,
+          "coal": 40367.305,
+          "wind": 164.14,
+          "solar": 10.099,
+          "hydro": 3324.398,
+          "gas": 5402.158,
+          "oil": 1173.087,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-15T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1929.464,
+          "biomass": 3692.229,
+          "coal": 42561.69,
+          "wind": 161.421,
+          "solar": 40.991,
+          "hydro": 3375.926,
+          "gas": 6139.318,
+          "oil": 954.203,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1918.75,
+          "biomass": 3707.851,
+          "coal": 42451.96,
+          "wind": 161.864,
+          "solar": 155.287,
+          "hydro": 3196.703,
+          "gas": 6412.917,
+          "oil": 1007.298,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.928Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1914.195,
+          "biomass": 3710.269,
+          "coal": 42728.207,
+          "wind": 165.504,
+          "solar": 244.47,
+          "hydro": 3433.114,
+          "gas": 6830.062,
+          "oil": 993.868,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1900.618,
+          "biomass": 3606.668,
+          "coal": 42202.74,
+          "wind": 160.687,
+          "solar": 380.617,
+          "hydro": 3486.887,
+          "gas": 7256.985,
+          "oil": 1054.632,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1885.903,
+          "biomass": 3588.356,
+          "coal": 42484.566,
+          "wind": 149.09,
+          "solar": 301.194,
+          "hydro": 3408.371,
+          "gas": 7159.049,
+          "oil": 1134.014,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1852.683,
+          "biomass": 3579.871,
+          "coal": 41362.527,
+          "wind": 94.69,
+          "solar": 299.812,
+          "hydro": 3226.455,
+          "gas": 6930.404,
+          "oil": 1281.436,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.153Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1839.579,
+          "biomass": 3564.763,
+          "coal": 41324.445,
+          "wind": 109.801,
+          "solar": 583.178,
+          "hydro": 3257.184,
+          "gas": 6397.731,
+          "oil": 1298.761,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.088Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1824.211,
+          "biomass": 3604.432,
+          "coal": 43321.348,
+          "wind": 117.559,
+          "solar": 566.319,
+          "hydro": 3217.52,
+          "gas": 7744.983,
+          "oil": 1225.919,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1822.182,
+          "biomass": 3616.719,
+          "coal": 43356.438,
+          "wind": 117.385,
+          "solar": 494.759,
+          "hydro": 3358.77,
+          "gas": 7838.7,
+          "oil": 1221.471,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.574Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1835.276,
+          "biomass": 3645.598,
+          "coal": 43607.633,
+          "wind": 132.649,
+          "solar": 388.866,
+          "hydro": 3349.65,
+          "gas": 7808.502,
+          "oil": 1167.705,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1833.676,
+          "biomass": 3656.985,
+          "coal": 43225.555,
+          "wind": 120.602,
+          "solar": 284.034,
+          "hydro": 3441.066,
+          "gas": 7730.382,
+          "oil": 1211.631,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1844.647,
+          "biomass": 3808.649,
+          "coal": 41831.324,
+          "wind": 122.998,
+          "solar": 348.333,
+          "hydro": 3664.632,
+          "gas": 7937.704,
+          "oil": 1296.303,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1851.453,
+          "biomass": 3901.995,
+          "coal": 42177.863,
+          "wind": 57.283,
+          "solar": 137.125,
+          "hydro": 3884.316,
+          "gas": 7829.008,
+          "oil": 1327.216,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1854.059,
+          "biomass": 3906.5,
+          "coal": 41843.684,
+          "wind": 20.938,
+          "solar": 91.704,
+          "hydro": 4224.085,
+          "gas": 7516.96,
+          "oil": 1548.827,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      },
+      {
+        "datetime": "2026-11-16T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:09.897Z",
+        "isEstimated": true,
+        "estimationMethod": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "breakdownType": "normal",
+        "mix": {
+          "nuclear": null,
+          "geothermal": 1846.028,
+          "biomass": 3828.678,
+          "coal": 43247.875,
+          "wind": 24.395,
+          "solar": 91.704,
+          "hydro": 4296.862,
+          "gas": 7943.597,
+          "oil": 1671.459,
+          "unknown": null,
+          "hydro storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "battery storage": {
+            "charge": 0,
+            "discharge": null
+          },
+          "flows": {
+            "exports": null,
+            "imports": null
+          }
+        }
+      }
+    ]
+  },
+  "carbon-intensity/past-range": {
+    "zone": "ID",
+    "data": [
+      {
+        "zone": "ID",
+        "carbonIntensity": 665,
+        "datetime": "2026-11-14T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 665,
+        "datetime": "2026-11-14T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-14T07:19:28.977Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 673,
+        "datetime": "2026-11-14T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 668,
+        "datetime": "2026-11-14T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.601Z",
+        "createdAt": "2026-11-14T13:19:53.096Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-14T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 665,
+        "datetime": "2026-11-14T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 663,
+        "datetime": "2026-11-14T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-14T13:20:01.801Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 668,
+        "datetime": "2026-11-14T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.660Z",
+        "createdAt": "2026-11-14T13:20:04.039Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-14T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-14T13:19:59.997Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 669,
+        "datetime": "2026-11-14T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T19:19:32.993Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-14T19:19:25.490Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 668,
+        "datetime": "2026-11-15T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:19:59.111Z",
+        "createdAt": "2026-11-14T19:19:30.882Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 665,
+        "datetime": "2026-11-15T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "createdAt": "2026-11-14T19:19:28.191Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 668,
+        "datetime": "2026-11-15T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "createdAt": "2026-11-14T19:19:24.975Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 671,
+        "datetime": "2026-11-15T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:01.976Z",
+        "createdAt": "2026-11-14T19:19:29.105Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-15T01:19:31.597Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-15T01:19:38.580Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "createdAt": "2026-11-15T01:19:23.002Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 671,
+        "datetime": "2026-11-15T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-15T01:19:26.112Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 673,
+        "datetime": "2026-11-15T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "createdAt": "2026-11-15T01:19:29.504Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-15T01:19:34.275Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-15T07:19:38.614Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 661,
+        "datetime": "2026-11-15T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "createdAt": "2026-11-15T07:19:38.125Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 662,
+        "datetime": "2026-11-15T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "createdAt": "2026-11-15T07:19:29.882Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 662,
+        "datetime": "2026-11-15T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:10.396Z",
+        "createdAt": "2026-11-15T07:19:33.709Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 661,
+        "datetime": "2026-11-15T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 670,
+        "datetime": "2026-11-15T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-15T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-15T13:20:18.969Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-15T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.455Z",
+        "createdAt": "2026-11-15T13:20:24.979Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-15T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "createdAt": "2026-11-15T13:20:29.049Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 663,
+        "datetime": "2026-11-15T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-15T13:20:31.260Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-15T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-15T13:20:17.586Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 669,
+        "datetime": "2026-11-15T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.068Z",
+        "createdAt": "2026-11-15T13:20:26.366Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 672,
+        "datetime": "2026-11-15T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "createdAt": "2026-11-15T19:19:24.734Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 671,
+        "datetime": "2026-11-16T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T19:19:39.539Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-16T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.928Z",
+        "createdAt": "2026-11-15T19:19:37.580Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 664,
+        "datetime": "2026-11-16T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "createdAt": "2026-11-15T19:19:32.769Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-16T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-15T19:19:21.308Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-16T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "createdAt": "2026-11-15T19:19:32.140Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-16T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.153Z",
+        "createdAt": "2026-11-16T01:19:22.577Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-16T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.088Z",
+        "createdAt": "2026-11-16T01:19:28.222Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 666,
+        "datetime": "2026-11-16T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "createdAt": "2026-11-16T01:19:21.355Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 668,
+        "datetime": "2026-11-16T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.574Z",
+        "createdAt": "2026-11-16T01:19:23.221Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 667,
+        "datetime": "2026-11-16T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "createdAt": "2026-11-16T01:19:14.105Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 659,
+        "datetime": "2026-11-16T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "createdAt": "2026-11-16T01:19:23.932Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 660,
+        "datetime": "2026-11-16T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-16T07:19:30.232Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 657,
+        "datetime": "2026-11-16T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "createdAt": "2026-11-16T07:19:34.382Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "carbonIntensity": 659,
+        "datetime": "2026-11-16T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:09.897Z",
+        "createdAt": "2026-11-16T07:19:37.097Z",
+        "emissionFactorType": "lifecycle",
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      }
+    ],
+    "temporalGranularity": "hourly"
+  },
+  "renewable-energy/past-range": {
+    "zone": "ID",
+    "data": [
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-14T07:19:28.977Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.601Z",
+        "createdAt": "2026-11-14T13:19:53.096Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-14T13:20:01.801Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.660Z",
+        "createdAt": "2026-11-14T13:20:04.039Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-14T13:19:59.997Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "createdAt": "2026-11-14T19:19:32.993Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-14T19:19:25.490Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:19:59.111Z",
+        "createdAt": "2026-11-14T19:19:30.882Z",
+        "unit": "%",
+        "value": 17,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "createdAt": "2026-11-14T19:19:28.191Z",
+        "unit": "%",
+        "value": 17,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "createdAt": "2026-11-14T19:19:24.975Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:01.976Z",
+        "createdAt": "2026-11-14T19:19:29.105Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-15T01:19:31.597Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-15T01:19:38.580Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "createdAt": "2026-11-15T01:19:23.002Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-15T01:19:26.112Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "createdAt": "2026-11-15T01:19:29.504Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-15T01:19:34.275Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "createdAt": "2026-11-15T07:19:38.614Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "createdAt": "2026-11-15T07:19:38.125Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "createdAt": "2026-11-15T07:19:29.882Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T14:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:10.396Z",
+        "createdAt": "2026-11-15T07:19:33.709Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T15:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T16:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T17:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "createdAt": "2026-11-15T13:20:18.969Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T18:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.455Z",
+        "createdAt": "2026-11-15T13:20:24.979Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T19:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "createdAt": "2026-11-15T13:20:29.049Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T20:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "createdAt": "2026-11-15T13:20:31.260Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T21:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-15T13:20:17.586Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T22:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:16.068Z",
+        "createdAt": "2026-11-15T13:20:26.366Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T23:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "createdAt": "2026-11-15T19:19:24.734Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T00:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "createdAt": "2026-11-15T19:19:39.539Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T01:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:19.928Z",
+        "createdAt": "2026-11-15T19:19:37.580Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T02:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "createdAt": "2026-11-15T19:19:32.769Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T03:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "createdAt": "2026-11-15T19:19:21.308Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T04:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "createdAt": "2026-11-15T19:19:32.140Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T05:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:17.153Z",
+        "createdAt": "2026-11-16T01:19:22.577Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T06:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.088Z",
+        "createdAt": "2026-11-16T01:19:28.222Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T07:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "createdAt": "2026-11-16T01:19:21.355Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T08:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:05.574Z",
+        "createdAt": "2026-11-16T01:19:23.221Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T09:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "createdAt": "2026-11-16T01:19:14.105Z",
+        "unit": "%",
+        "value": 15,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T10:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "createdAt": "2026-11-16T01:19:23.932Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T11:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "createdAt": "2026-11-16T07:19:30.232Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T12:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "createdAt": "2026-11-16T07:19:34.382Z",
+        "unit": "%",
+        "value": 17,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T13:00:00.000Z",
+        "updatedAt": "2026-11-16T13:20:09.897Z",
+        "createdAt": "2026-11-16T07:19:37.097Z",
+        "unit": "%",
+        "value": 16,
+        "flowTraced": true,
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      }
+    ],
+    "temporalGranularity": "hourly"
+  },
+  "total-load/past-range": {
+    "zone": "ID",
+    "data": [
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T14:00:00.000Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "value": 60004.965,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T15:00:00.000Z",
+        "createdAt": "2026-11-14T07:19:28.977Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "value": 60099.46,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T16:00:00.000Z",
+        "createdAt": "2026-11-14T07:19:31.921Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "value": 59266.676,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T17:00:00.000Z",
+        "createdAt": "2026-11-14T13:19:53.096Z",
+        "updatedAt": "2026-11-16T13:20:16.601Z",
+        "value": 57189.17,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T18:00:00.000Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "value": 56823.44,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T19:00:00.000Z",
+        "createdAt": "2026-11-14T13:19:50.370Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "value": 56449.07,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T20:00:00.000Z",
+        "createdAt": "2026-11-14T13:20:01.801Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "value": 55838.074,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T21:00:00.000Z",
+        "createdAt": "2026-11-14T13:20:04.039Z",
+        "updatedAt": "2026-11-16T13:20:17.660Z",
+        "value": 53319.71,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T22:00:00.000Z",
+        "createdAt": "2026-11-14T13:19:59.997Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "value": 53479.484,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-14T23:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:32.993Z",
+        "updatedAt": "2026-11-16T13:20:11.091Z",
+        "value": 54640.477,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T00:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:25.490Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "value": 53554.418,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T01:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:30.882Z",
+        "updatedAt": "2026-11-16T13:19:59.111Z",
+        "value": 53808.46,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T02:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:28.191Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "value": 53512.67,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T03:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:24.975Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "value": 53435.84,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T04:00:00.000Z",
+        "createdAt": "2026-11-14T19:19:29.105Z",
+        "updatedAt": "2026-11-16T13:20:01.976Z",
+        "value": 53160.87,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T05:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:31.597Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "value": 53031.875,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T06:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:38.580Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "value": 54557.758,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T07:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:23.002Z",
+        "updatedAt": "2026-11-16T13:20:14.685Z",
+        "value": 55310.594,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T08:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:26.112Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "value": 55415.32,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T09:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:29.504Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "value": 55982.49,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T10:00:00.000Z",
+        "createdAt": "2026-11-15T01:19:34.275Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "value": 56382.023,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T11:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:38.614Z",
+        "updatedAt": "2026-11-16T13:20:14.015Z",
+        "value": 57847.56,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T12:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:38.125Z",
+        "updatedAt": "2026-11-16T13:20:08.030Z",
+        "value": 59864.746,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T13:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:29.882Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "value": 59574.15,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T14:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:33.709Z",
+        "updatedAt": "2026-11-16T13:20:10.396Z",
+        "value": 58096.355,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T15:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "value": 57791.03,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T16:00:00.000Z",
+        "createdAt": "2026-11-15T07:19:29.477Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "value": 57020.117,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T17:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:18.969Z",
+        "updatedAt": "2026-11-16T13:20:12.335Z",
+        "value": 56771.25,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T18:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:24.979Z",
+        "updatedAt": "2026-11-16T13:20:19.455Z",
+        "value": 58254.965,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T19:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:29.049Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "value": 58165.977,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T20:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:31.260Z",
+        "updatedAt": "2026-11-16T13:20:03.954Z",
+        "value": 57226.637,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T21:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:17.586Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "value": 56208.992,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T22:00:00.000Z",
+        "createdAt": "2026-11-15T13:20:26.366Z",
+        "updatedAt": "2026-11-16T13:20:16.068Z",
+        "value": 56109.42,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-15T23:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:24.734Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "value": 58855.242,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T00:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:39.539Z",
+        "updatedAt": "2026-11-16T13:20:13.400Z",
+        "value": 59012.63,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T01:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:37.580Z",
+        "updatedAt": "2026-11-16T13:20:19.928Z",
+        "value": 60019.688,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T02:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:32.769Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "value": 60049.836,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T03:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:21.308Z",
+        "updatedAt": "2026-11-16T13:20:15.560Z",
+        "value": 60110.543,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T04:00:00.000Z",
+        "createdAt": "2026-11-15T19:19:32.140Z",
+        "updatedAt": "2026-11-16T13:20:20.362Z",
+        "value": 58627.88,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T05:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:22.577Z",
+        "updatedAt": "2026-11-16T13:20:17.153Z",
+        "value": 58375.44,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T06:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:28.222Z",
+        "updatedAt": "2026-11-16T13:20:05.088Z",
+        "value": 61622.29,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T07:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:21.355Z",
+        "updatedAt": "2026-11-16T13:20:20.991Z",
+        "value": 61826.42,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T08:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:23.221Z",
+        "updatedAt": "2026-11-16T13:20:05.574Z",
+        "value": 61935.88,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T09:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:14.105Z",
+        "updatedAt": "2026-11-16T13:20:02.756Z",
+        "value": 61503.93,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T10:00:00.000Z",
+        "createdAt": "2026-11-16T01:19:23.932Z",
+        "updatedAt": "2026-11-16T13:20:18.227Z",
+        "value": 60854.59,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T11:00:00.000Z",
+        "createdAt": "2026-11-16T07:19:30.232Z",
+        "updatedAt": "2026-11-16T13:20:03.250Z",
+        "value": 61166.26,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T12:00:00.000Z",
+        "createdAt": "2026-11-16T07:19:34.382Z",
+        "updatedAt": "2026-11-16T13:20:12.916Z",
+        "value": 61006.754,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      },
+      {
+        "zone": "ID",
+        "datetime": "2026-11-16T13:00:00.000Z",
+        "createdAt": "2026-11-16T07:19:37.097Z",
+        "updatedAt": "2026-11-16T13:20:09.897Z",
+        "value": 62950.598,
+        "unit": "MW",
+        "source": "ESTIMATED_GENERAL_PURPOSE_ZONE_MODEL",
+        "isEstimated": true,
+        "estimationMethod": "GENERAL_PURPOSE_ZONE_MODEL"
+      }
+    ],
+    "temporalGranularity": "hourly"
+  }
+}

@@ -7,7 +7,7 @@ x-logging: &logging
   options: { max-size: "10m", max-file: "3" }
 
 x-minio-env: &minio-env
-  MINIO_ENDPOINT: http://${NODE_B_TS_IP:?isi NODE_B_TS_IP}:9000
+  MINIO_ENDPOINT: http://host.docker.internal:9000
   MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
   MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
   LAKE_BUCKET: ${LAKE_BUCKET}
@@ -23,15 +23,24 @@ services:
   kafka:
     image: apache/kafka:3.8.0
     restart: unless-stopped
+    ports:
+      - "9092:9092"
+      - "19092:19092"
     logging: *logging
     networks: [net]
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+
+      # Internal untuk Producer dan Kafka Init Node A
+      # External untuk Consumer Node B
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://host.docker.internal:19092
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -39,14 +48,7 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_LOG_RETENTION_HOURS: 168
-    volumes:
-      - kafka_data:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
+
 
   kafka-init:
     image: apache/kafka:3.8.0
@@ -64,6 +66,13 @@ services:
         T=/opt/kafka/bin/kafka-topics.sh
         $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_RAW} --partitions 3 --replication-factor 1
         $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_DLQ} --partitions 1 --replication-factor 1
+
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   producer:
     build: { context: ../../services/producer }
@@ -87,29 +96,29 @@ services:
       retries: 3
       start_period: 20s
 
-  consumer:
-    build: { context: ../../services/consumer }
-    image: energy-intel/consumer:${IMAGE_TAG:-dev}
-    restart: unless-stopped
-    logging: *logging
-    networks: [net]
-    depends_on:
-      kafka-init: { condition: service_completed_successfully }
-    environment:
-      <<: *minio-env
-      TZ: ${TZ}
-      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
-      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP}
-      ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES}
-      INFERENCE_URL: http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000
-    healthcheck:
-      test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+  #consumer:
+  #  build: { context: ../../services/consumer }
+  # image: energy-intel/consumer:${IMAGE_TAG:-dev}
+  #  restart: unless-stopped
+  #  logging: *logging
+  #  networks: [net]
+  #  depends_on:
+  #  kafka-init: { condition: service_completed_successfully }
+  #  environment:
+   #   <<: *minio-env
+    #  TZ: ${TZ}
+     # KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
+      #KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
+      #KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
+      #KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP}
+      #ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES}
+      #INFERENCE_URL: http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000
+    #healthcheck:
+     # test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
+      #interval: 30s
+      #timeout: 5s
+      #retries: 3
+      #start_period: 20s
 
   batch-ingest:        # dipanggil Airflow (Node B) via HTTP
     build: { context: ../../services/batch_ingest }
