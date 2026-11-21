@@ -3,11 +3,11 @@
 Pembagian ini permisalan; ID fitur (F-xx) mengacu pada diagram arsitektur.
 
 ## Laptop 1 - Node A: Stream + Batch Ingest
-- Producer (Python): ambil EIA hourly latest / replay window -> Kafka `grid.raw`.
+- Producer (Python): ambil Electricity Maps hourly latest / replay window -> Kafka `demand`, `generation`, `fuel_generation`.
 - Consumer: validasi skema, dedup `event_id`, watermark/allowed lateness, flag late (**F-04, F-05**).
   Event valid -> `POST /predict` ke Inference API (Node D) dan -> Bronze (MinIO, Node B).
-  Event invalid/too-late -> `grid.dlq`.
-- Batch ingest (Python): EIA historical (region-data, fuel-type-data, interchange),
+  Event invalid/too-late -> `dlq`.
+- Batch ingest (Python): Electricity Maps historical (demand, fuel-generation, carbon-intensity),
   metadata `batch_id, source, ingest_time, checksum, row count`, idempotent + retry (**F-02**).
   Dipicu Airflow lewat HTTP (`POST /run`, header `X-Token`).
 - Beban: ringan-sedang. Harus menyala saat demo stream.

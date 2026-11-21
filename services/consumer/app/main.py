@@ -1,10 +1,9 @@
-"""STUB consumer - ganti dengan implementasi asli.
-Kontrak health check: sentuh /tmp/healthy di setiap iterasi loop yang sehat."""
-import pathlib
-import time
+from __future__ import annotations
 
-HEARTBEAT = pathlib.Path("/tmp/healthy")
+import logging
+import sys
 
-while True:
-    HEARTBEAT.touch()
-    time.sleep(30)
+from .consumer import main
+
+if __name__ == "__main__":
+    main()

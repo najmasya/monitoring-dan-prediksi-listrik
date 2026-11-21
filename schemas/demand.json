@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DemandPayload",
+  "description": "Payload schema for the demand topic representing electricity load/consumption",
+  "type": "object",
+  "required": [
+    "datetime",
+    "zone",
+    "total_load_mw"
+  ],
+  "properties": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Observation datetime in ISO 8601 UTC"
+    },
+    "zone": {
+      "type": "string",
+      "description": "Geographical electricity zone code (e.g. ID)",
+      "minLength": 1
+    },
+    "total_load_mw": {
+      "type": ["number", "null"],
+      "description": "Total electrical load / demand in Megawatts (MW). Never converted to MWh."
+    },
+    "unit": {
+      "type": "string",
+      "description": "Unit of measurement (MW)",
+      "default": "MW"
+    }
+  },
+  "additionalProperties": false
+}

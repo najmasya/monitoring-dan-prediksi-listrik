@@ -1,5 +1,3 @@
-# Laptop 1 - STREAM LANE + BATCH INGEST
-# Jalankan: make up NODE=a
 name: energy-intel-node-a
 
 x-logging: &logging
@@ -28,10 +26,10 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://${NODE_A_TS_IP:-127.0.0.1}:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -39,6 +37,9 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_LOG_RETENTION_HOURS: 168
+    ports:
+      - "${NODE_A_TS_IP:-127.0.0.1}:29092:29092"
+      - "${NODE_A_TS_IP:-127.0.0.1}:9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
@@ -55,15 +56,19 @@ services:
     depends_on:
       kafka: { condition: service_healthy }
     environment:
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
+      KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+      KAFKA_TOPIC_GENERATION: ${KAFKA_TOPIC_GENERATION:-generation}
+      KAFKA_TOPIC_FUEL_GENERATION: ${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-dlq}
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
         set -e
         T=/opt/kafka/bin/kafka-topics.sh
-        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_RAW} --partitions 3 --replication-factor 1
-        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_DLQ} --partitions 1 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_DEMAND:-demand} --partitions 3 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_GENERATION:-generation} --partitions 3 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation} --partitions 3 --replication-factor 1
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_DLQ:-dlq} --partitions 1 --replication-factor 1
 
   producer:
     build: { context: ../../services/producer }
@@ -75,12 +80,20 @@ services:
       kafka-init: { condition: service_completed_successfully }
     environment:
       TZ: ${TZ}
-      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      EIA_API_KEY: ${EIA_API_KEY}
-      EIA_BASE_URL: ${EIA_BASE_URL}
-      EIA_POLL_INTERVAL_SECONDS: ${EIA_POLL_INTERVAL_SECONDS}
-    healthcheck:   # heartbeat: worker menyentuh /tmp/healthy tiap loop
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}
+      KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+      KAFKA_TOPIC_GENERATION: ${KAFKA_TOPIC_GENERATION:-generation}
+      KAFKA_TOPIC_FUEL_GENERATION: ${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-dlq}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY}
+      ELECTRICITY_MAPS_BASE_URL: ${ELECTRICITY_MAPS_BASE_URL}
+      ELECTRICITY_MAPS_ZONE: ${ELECTRICITY_MAPS_ZONE:-ID}
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+      REPLAY_INTERVAL_SECONDS: ${REPLAY_INTERVAL_SECONDS:-2.0}
+    volumes:
+      - ../../data:/srv/data:ro
+      - ../../schemas:/srv/schemas:ro
+    healthcheck:
       test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
       interval: 30s
       timeout: 5s
@@ -98,12 +111,17 @@ services:
     environment:
       <<: *minio-env
       TZ: ${TZ}
-      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}
+      KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+      KAFKA_TOPIC_GENERATION: ${KAFKA_TOPIC_GENERATION:-generation}
+      KAFKA_TOPIC_FUEL_GENERATION: ${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}
+      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-dlq}
       KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP}
       ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES}
       INFERENCE_URL: http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000
+    volumes:
+      - ../../data:/srv/data
+      - ../../schemas:/srv/schemas:ro
     healthcheck:
       test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
       interval: 30s
@@ -111,7 +129,7 @@ services:
       retries: 3
       start_period: 20s
 
-  batch-ingest:        # dipanggil Airflow (Node B) via HTTP
+  batch-ingest:
     build: { context: ../../services/batch_ingest }
     image: energy-intel/batch-ingest:${IMAGE_TAG:-dev}
     restart: unless-stopped
@@ -124,8 +142,12 @@ services:
       TZ: ${TZ}
       PORT: "8081"
       JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
-      EIA_API_KEY: ${EIA_API_KEY}
-      EIA_BASE_URL: ${EIA_BASE_URL}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY}
+      ELECTRICITY_MAPS_BASE_URL: ${ELECTRICITY_MAPS_BASE_URL}
+      ELECTRICITY_MAPS_ZONE: ${ELECTRICITY_MAPS_ZONE:-ID}
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+    volumes:
+      - ../../data:/srv/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8081/health\",timeout=3)"]
       interval: 20s
