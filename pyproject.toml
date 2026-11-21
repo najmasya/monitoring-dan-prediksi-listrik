@@ -1,0 +1,18 @@
+[project]
+name = "projek"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.34.0",
+    "confluent-kafka>=2.4.0",
+    "duckdb>=1.0.0",
+    "fastapi>=0.163.1",
+    "pandas>=2.0.0",
+    "pyarrow>=26.0.1",
+    "python-dotenv>=1.0.0",
+    "requests>=2.31.0",
+    "tzdata>=2024.1",
+    "uvicorn>=0.54.0",
+]
