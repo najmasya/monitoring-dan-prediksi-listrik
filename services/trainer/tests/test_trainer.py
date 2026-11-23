@@ -1,0 +1,85 @@
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, features, jobs, metrics, models
+from app.main import app
+
+client = TestClient(app)
+
+
+def sample_frame(rows=60):
+    ts = pd.date_range("2026-01-01", periods=rows, freq="h", tz="UTC")
+    return pd.DataFrame(
+        {
+            "ba": ["ID"] * rows,
+            "ts_utc": ts,
+            "demand_mwh": np.linspace(100.0, 200.0, rows),
+        }
+    )
+
+
+def test_health():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "trainer"}
+
+
+def test_train_requires_token():
+    response = client.post("/train")
+    assert response.status_code == 401
+    assert "X-Token" in response.json()["detail"]
+
+
+def test_batch_inference_requires_token():
+    response = client.post("/batch-inference")
+    assert response.status_code == 401
+
+
+def test_build_features_adds_missing_columns():
+    prepared = features.build_features(sample_frame())
+    for column in features.BASE_FEATURES:
+        assert column in prepared.columns
+    assert prepared.loc[0, "lag_1h"] != prepared.loc[0, "lag_1h"]
+
+
+def test_select_features_keeps_lag_24h_when_enough_history():
+    frame = sample_frame()
+    frame["lag_24h"] = frame["demand_mwh"].shift(24)
+    frame["lag_168h"] = float("nan")
+    prepared = features.build_features(frame)
+    model_frame, columns = features.select_features(prepared, min_non_null=5)
+    assert "lag_24h" in columns
+    assert "lag_168h" not in columns
+    assert len(model_frame) > 0
+
+
+def test_split_is_chronological():
+    frame = pd.DataFrame({"value": range(100)})
+    train, val, test = jobs.split_data(frame, (0.7, 0.15, 0.15))
+    assert len(train) == 70
+    assert len(val) == 15
+    assert len(test) == 15
+    assert train["value"].iloc[-1] < val["value"].iloc[0]
+    assert val["value"].iloc[-1] < test["value"].iloc[0]
+
+
+def test_metrics_ignore_invalid_values():
+    result = metrics.compute_metrics([100.0, 200.0, np.nan], [110.0, 180.0, 100.0])
+    assert result["n"] == 2
+    assert result["mae"] == pytest.approx(15.0)
+    assert result["rmse"] == pytest.approx(np.sqrt(250))
+    assert result["mape"] is not None
+    assert result["smape"] is not None
+
+
+def test_seasonal_naive_uses_requested_lag():
+    frame = pd.DataFrame({"lag_1h": [1.0, 2.0], "lag_24h": [3.0, 4.0]})
+    np.testing.assert_array_equal(models.seasonal_naive_predict(frame, "lag_24h"), [3.0, 4.0])
+
+
+def test_token_config_from_env(monkeypatch):
+    monkeypatch.setattr(config, "JOB_RUNNER_TOKEN", "secret-token")
+    response = client.post("/train", headers={"X-Token": "wrong"})
+    assert response.status_code == 401
