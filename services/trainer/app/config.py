@@ -1,0 +1,18 @@
+import os
+
+MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "http://127.0.0.1:9000")
+MINIO_ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "")
+MINIO_SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "")
+LAKE_BUCKET = os.getenv("LAKE_BUCKET", "lake")
+DEMAND_MART_KEY = os.getenv("DEMAND_MART_KEY", "gold/marts/demand_hourly.parquet")
+FEATURES_KEY = os.getenv("FEATURES_KEY", "gold/features/demand_training.parquet")
+FORECAST_KEY = os.getenv("FORECAST_KEY", "gold/marts/forecast_accuracy.parquet")
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+MLFLOW_MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "demand_forecaster")
+MLFLOW_MODEL_ALIAS = os.getenv("MLFLOW_MODEL_ALIAS", "champion")
+MLFLOW_EXPERIMENT = os.getenv("MLFLOW_EXPERIMENT", "demand_forecasting")
+TRAIN_SPLIT = tuple(float(x.strip()) for x in os.getenv("TRAIN_SPLIT", "0.70,0.15,0.15").split(","))
+TRAIN_SEED = int(os.getenv("TRAIN_SEED", "42"))
+JOB_RUNNER_TOKEN = os.getenv("JOB_RUNNER_TOKEN", "change-me")
+RF_N_ESTIMATORS = int(os.getenv("RF_N_ESTIMATORS", "100"))
+GIT_COMMIT = os.getenv("GIT_COMMIT", "unknown")
