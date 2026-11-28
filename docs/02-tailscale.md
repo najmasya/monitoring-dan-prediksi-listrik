@@ -16,3 +16,9 @@
 - Timeout ke port: ACL belum mengizinkan pair src->dst:port tersebut.
 - `bind: cannot assign requested address`: IP di `.env` salah / Tailscale belum aktif.
 - Consumer gagal ke Inference API: normal saat Node D belum hidup; consumer harus retry + backoff.
+
+## Port Tailscale
+1. 100.80.138.64 (acid, laptop 2)
+2. 100.76.33.80 (adel, laptop 4)
+3. 100.122.2.11 (najma, laptop 3)
+4. 100.73.189.14 (yuke, laptop 1)
