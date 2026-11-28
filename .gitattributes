@@ -1,0 +1,17 @@
+# Normalisasi line ending lintas OS (Windows/macOS/Linux).
+* text=auto eol=lf
+
+# Script & config wajib LF agar aman dieksekusi di container Linux.
+*.sh       text eol=lf
+*.sql      text eol=lf
+*.py       text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.json     text eol=lf
+*.jsonl    text eol=lf
+*.toml     text eol=lf
+*.csv      text eol=lf
+*.md       text eol=lf
+*.hujson   text eol=lf
+Dockerfile text eol=lf
+Makefile   text eol=lf
