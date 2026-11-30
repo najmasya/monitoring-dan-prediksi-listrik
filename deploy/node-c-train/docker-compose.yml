@@ -49,6 +49,7 @@ services:
       --backend-store-uri postgresql://${MLFLOW_DB_USER}:${MLFLOW_DB_PASSWORD}@postgres-mlflow:5432/${MLFLOW_DB_NAME}
       --serve-artifacts
       --artifacts-destination s3://${MLFLOW_BUCKET}/
+      --gunicorn-opts "--timeout 600 --graceful-timeout 600"
     ports:
       - "${NODE_C_TS_IP:-127.0.0.1}:5000:5000"
     healthcheck:
@@ -72,9 +73,11 @@ services:
       TZ: ${TZ}
       PORT: "8082"
       JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME}
       MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS}
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "600"
       TRAIN_SPLIT: ${TRAIN_SPLIT}
       TRAIN_SEED: ${TRAIN_SEED}
       MINIO_ENDPOINT: http://${NODE_B_TS_IP}:9000
