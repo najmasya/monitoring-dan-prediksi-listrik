@@ -25,3 +25,39 @@ def train(x_token: str = Header(None, alias="X-Token")):
 def batch_inference(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
     return jobs.batch_inference()
+
+
+@app.post("/daily-train")
+def daily_train(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.train_daily()
+
+
+@app.post("/daily-forecast")
+def daily_forecast(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.daily_forecast()
+
+
+@app.post("/hourly-train")
+def hourly_train(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.train_hourly_histgb()
+
+
+@app.post("/weekly-train")
+def weekly_train(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.train_weekly()
+
+
+@app.post("/weekly-forecast")
+def weekly_forecast(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.weekly_forecast()
+
+
+@app.post("/forecast-all")
+def forecast_all(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.forecast_all()

@@ -83,3 +83,31 @@ def test_token_config_from_env(monkeypatch):
     monkeypatch.setattr(config, "JOB_RUNNER_TOKEN", "secret-token")
     response = client.post("/train", headers={"X-Token": "wrong"})
     assert response.status_code == 401
+
+
+def test_daily_endpoints_require_token():
+    assert client.post("/daily-train").status_code == 401
+    assert client.post("/daily-forecast").status_code == 401
+
+
+def test_build_daily_model():
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    assert isinstance(models.build_daily_model(), HistGradientBoostingRegressor)
+
+
+def test_weekly_and_all_endpoints_require_token():
+    for path in ("/hourly-train", "/weekly-train", "/weekly-forecast", "/forecast-all"):
+        assert client.post(path).status_code == 401
+
+
+def test_build_weekly_model():
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    assert isinstance(models.build_weekly_model(), HistGradientBoostingRegressor)
+
+
+def test_build_hourly_model():
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    assert isinstance(models.build_hourly_model(), HistGradientBoostingRegressor)
