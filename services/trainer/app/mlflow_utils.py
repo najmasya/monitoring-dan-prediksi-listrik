@@ -24,47 +24,72 @@ def load_champion(model_name=None, alias=None):
     return mlflow.pyfunc.load_model(f"models:/{model_name}@{alias}")
 
 
+def should_promote(
+    candidate_mae,
+    current_mae,
+    baseline_mae=None,
+    min_improvement=0.0,
+    has_champion=True,
+    same_window=True,
+):
+    if candidate_mae is None:
+        return False
+    if baseline_mae is not None and candidate_mae > baseline_mae * (1 - min_improvement):
+        return False
+    if not has_champion or current_mae is None or not same_window:
+        return True
+    return candidate_mae <= current_mae
+
+
 def promote(
     version,
     metrics,
     model_name=None,
     alias=None,
-    metric_key="rf_mae",
+    metric_key="val_mae",
     baseline_mae=None,
     min_improvement=0.0,
+    tags=None,
 ):
     client = MlflowClient()
     model_name = model_name or config.MLFLOW_MODEL_NAME
     alias = alias or config.MLFLOW_MODEL_ALIAS
     current_mae = None
     has_champion = True
+    same_window = False
     try:
         current = client.get_model_version_by_alias(model_name, alias)
         current_run = client.get_run(current.run_id)
         current_mae = current_run.data.metrics.get(metric_key)
+        current_tags = current_run.data.tags or {}
+        candidate_tags = tags or {}
+        same_window = bool(
+            candidate_tags.get("val_start")
+            and current_tags.get("val_start")
+            and candidate_tags.get("val_start") == current_tags.get("val_start")
+            and candidate_tags.get("val_end") == current_tags.get("val_end")
+        )
     except MlflowException:
         has_champion = False
 
-    candidate_mae = metrics.get(metric_key)
-    beats_baseline = (
-        baseline_mae is None
-        or candidate_mae is None
-        or candidate_mae <= baseline_mae * (1 - min_improvement)
+    decision = should_promote(
+        metrics.get(metric_key),
+        current_mae,
+        baseline_mae,
+        min_improvement,
+        has_champion,
+        same_window,
     )
-    should_promote = beats_baseline and (
-        not has_champion
-        or (candidate_mae is not None and (current_mae is None or candidate_mae <= current_mae))
-    )
-    if should_promote:
+    if decision:
         client.set_registered_model_alias(model_name, alias, str(version))
-    return should_promote
+    return decision
 
 
 def log_run(
     result,
     model_name=None,
     experiment=None,
-    metric_key="rf_mae",
+    metric_key="val_mae",
     alias=None,
     baseline_mae=None,
     min_improvement=0.0,
@@ -89,5 +114,6 @@ def log_run(
             metric_key,
             baseline_mae,
             min_improvement,
+            result.get("tags"),
         )
         return run.info.run_id, registered.version, promoted

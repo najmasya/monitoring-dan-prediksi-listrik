@@ -15,30 +15,63 @@ def train():
     return train_hourly_histgb()
 
 
+def check_hourly_continuity(ordered):
+    counts = ordered.groupby("ba", sort=False).size()
+    incomplete = counts[counts < 2]
+    if not incomplete.empty:
+        raise ValueError(
+            f"Need at least two hourly observations per ba: {incomplete.to_dict()}"
+        )
+    last_two = ordered.groupby("ba", sort=False).tail(2).copy()
+    last_two["gap"] = last_two.groupby("ba", sort=False)["ts_utc"].diff()
+    bad = last_two.dropna(subset=["gap"])
+    bad = bad[bad["gap"].ne(pd.Timedelta(hours=1))]
+    if not bad.empty:
+        raise ValueError(
+            "Non-contiguous hourly data at the end of the series: "
+            f"{bad[['ba', 'ts_utc']].to_dict('records')}"
+        )
+
+
+def validate_inference_features(row, columns):
+    missing = row[columns].isna()
+    if missing.any().any():
+        bad_columns = missing.columns[missing.any()].tolist()
+        bad_rows = row.loc[missing.any(axis=1), ["ba", "ts_utc"]].to_dict("records")
+        raise ValueError(f"Missing inference features {bad_columns} for {bad_rows}")
+
+
 def batch_inference():
     raw = dataset.load_dataset()
-    prepared = features.build_features(raw)
-    _, columns = features.select_features(prepared)
+    _, columns = features.select_features(features.build_features(raw))
     model = mlflow_utils.load_champion(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
     version = str(
         mlflow_utils.champion_version(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
     )
 
-    latest = prepared.sort_values(["ba", "ts_utc"]).groupby("ba", sort=False).tail(1).copy()
-    target = latest["ts_utc"] + pd.Timedelta(hours=1)
-    latest["hour_of_day"] = target.dt.hour.astype(int)
-    latest["day_of_week"] = target.dt.dayofweek.astype(int)
-    latest["is_weekend"] = target.dt.dayofweek.isin([5, 6]).astype(int)
-    latest["month"] = target.dt.month.astype(int)
+    ordered = raw.sort_values(["ba", "ts_utc"]).reset_index(drop=True)
+    check_hourly_continuity(ordered)
+    latest = ordered.groupby("ba", sort=False).tail(1)[["ba", "ts_utc"]].copy()
+    target = latest.assign(ts_utc=latest["ts_utc"] + pd.Timedelta(hours=1))
+    future = target.assign(demand_mwh=np.nan)
+    extended = pd.concat(
+        [ordered[["ba", "ts_utc", "demand_mwh"]], future], ignore_index=True
+    )
+    prepared = features.build_features(extended)
+    row = prepared.merge(target, on=["ba", "ts_utc"], how="inner")
+    if row.empty:
+        raise ValueError("No inference rows matched the target timestamps")
+    validate_inference_features(row, columns)
 
-    delta = np.asarray(model.predict(latest[columns].fillna(0)), dtype=float)
-    prediction = delta + latest["lag_1h"].to_numpy(dtype=float)
+    delta = np.asarray(model.predict(row[columns]), dtype=float)
+    prediction = delta + row["lag_1h"].to_numpy(dtype=float)
     output = pd.DataFrame(
         {
-            "ba": latest["ba"].to_numpy(),
-            "ts_utc": target.to_numpy(),
+            "ba": row["ba"].to_numpy(),
+            "ts_utc": row["ts_utc"].to_numpy(),
             "input_record_id": [
-                f"demand:{ba}:{ts.isoformat()}" for ba, ts in zip(latest["ba"], target)
+                f"demand:{ba}:{ts.isoformat()}"
+                for ba, ts in zip(row["ba"], row["ts_utc"])
             ],
             "predicted_at": pd.Timestamp.now(tz="UTC"),
             "status": "success",
@@ -53,7 +86,7 @@ def batch_inference():
         "status": "success",
         "model_version": version,
         "count": len(output),
-        "target_timestamp": target.max().isoformat(),
+        "target_timestamp": row["ts_utc"].max().isoformat(),
         "predictions": output.to_dict("records"),
     }
 
@@ -67,8 +100,23 @@ def train_daily():
     prepared = features.build_daily_features(raw)
     model_frame, columns = features.select_daily_features(prepared)
     train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
-    if len(train_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/test split")
+    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
+        raise ValueError("Not enough rows for the configured train/val/test split")
+
+    model = models.build_daily_model()
+    model.fit(train_frame[columns], daily_delta(train_frame))
+
+    val_actual = val_frame[features.DAILY_TARGET]
+    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
+        "lag_1d"
+    ].to_numpy(dtype=float)
+    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
+    val_baseline_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_7d")
+    )
+    val_persistence_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_1d")
+    )
 
     actual = test_frame[features.DAILY_TARGET]
     baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_7d")
@@ -76,9 +124,6 @@ def train_daily():
     persistence_metrics = metrics.compute_metrics(
         actual, models.seasonal_naive_predict(test_frame, "lag_1d")
     )
-
-    model = models.build_daily_model()
-    model.fit(train_frame[columns], daily_delta(train_frame))
     model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
         "lag_1d"
     ].to_numpy(dtype=float)
@@ -94,6 +139,9 @@ def train_daily():
         ("baseline", baseline_metrics),
         ("persistence", persistence_metrics),
         ("daily", model_metrics),
+        ("val_baseline", val_baseline_metrics),
+        ("val_persistence", val_persistence_metrics),
+        ("val", val_metrics),
     ):
         for key, value in values.items():
             if key != "n" and value is not None:
@@ -106,7 +154,7 @@ def train_daily():
             "max_iter": config.DAILY_HISTGB_ITER,
             "random_state": config.TRAIN_SEED,
             "target_mode": "diff",
-            "baseline_lag": "lag_7d",
+            "baseline_lag": "lag_1d",
             "n_features": len(columns),
         },
         "metrics": combined,
@@ -117,6 +165,8 @@ def train_daily():
             "seed": str(config.TRAIN_SEED),
             "git_commit": config.GIT_COMMIT,
             "freq": "daily",
+            "val_start": val_frame["date"].min().isoformat(),
+            "val_end": val_frame["date"].max().isoformat(),
             "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
         },
         "model": model,
@@ -126,8 +176,9 @@ def train_daily():
         result,
         model_name=config.DAILY_MODEL_NAME,
         experiment=config.DAILY_EXPERIMENT,
-        metric_key="mae",
+        metric_key="val_mae",
         alias=config.DAILY_MODEL_ALIAS,
+        baseline_mae=val_persistence_metrics["mae"],
     )
     return {
         "status": "success",
@@ -204,8 +255,23 @@ def train_weekly():
     prepared = features.build_weekly_features(raw)
     model_frame, columns = features.select_weekly_features(prepared)
     train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
-    if len(train_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/test split")
+    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
+        raise ValueError("Not enough rows for the configured train/val/test split")
+
+    model = models.build_weekly_model()
+    model.fit(train_frame[columns], weekly_delta(train_frame))
+
+    val_actual = val_frame[features.WEEKLY_TARGET]
+    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
+        "lag_1w"
+    ].to_numpy(dtype=float)
+    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
+    val_baseline_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_52w")
+    )
+    val_persistence_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_1w")
+    )
 
     actual = test_frame[features.WEEKLY_TARGET]
     baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_52w")
@@ -213,9 +279,6 @@ def train_weekly():
     persistence_metrics = metrics.compute_metrics(
         actual, models.seasonal_naive_predict(test_frame, "lag_1w")
     )
-
-    model = models.build_weekly_model()
-    model.fit(train_frame[columns], weekly_delta(train_frame))
     model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
         "lag_1w"
     ].to_numpy(dtype=float)
@@ -231,6 +294,9 @@ def train_weekly():
         ("baseline", baseline_metrics),
         ("persistence", persistence_metrics),
         ("weekly", model_metrics),
+        ("val_baseline", val_baseline_metrics),
+        ("val_persistence", val_persistence_metrics),
+        ("val", val_metrics),
     ):
         for key, value in values.items():
             if key != "n" and value is not None:
@@ -243,7 +309,7 @@ def train_weekly():
             "max_iter": config.WEEKLY_HISTGB_ITER,
             "random_state": config.TRAIN_SEED,
             "target_mode": "diff",
-            "baseline_lag": "lag_52w",
+            "baseline_lag": "lag_1w",
             "n_features": len(columns),
             "min_improvement": config.WEEKLY_MIN_IMPROVEMENT,
         },
@@ -255,6 +321,8 @@ def train_weekly():
             "seed": str(config.TRAIN_SEED),
             "git_commit": config.GIT_COMMIT,
             "freq": "weekly",
+            "val_start": val_frame["date"].min().isoformat(),
+            "val_end": val_frame["date"].max().isoformat(),
             "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
         },
         "model": model,
@@ -264,9 +332,9 @@ def train_weekly():
         result,
         model_name=config.WEEKLY_MODEL_NAME,
         experiment=config.WEEKLY_EXPERIMENT,
-        metric_key="mae",
+        metric_key="val_mae",
         alias=config.WEEKLY_MODEL_ALIAS,
-        baseline_mae=persistence_metrics["mae"],
+        baseline_mae=val_persistence_metrics["mae"],
         min_improvement=config.WEEKLY_MIN_IMPROVEMENT,
     )
     return {
@@ -354,8 +422,23 @@ def train_hourly_histgb():
     prepared = features.build_features(raw)
     model_frame, columns = features.select_features(prepared)
     train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
-    if len(train_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/test split")
+    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
+        raise ValueError("Not enough rows for the configured train/val/test split")
+
+    model = models.build_hourly_model()
+    model.fit(train_frame[columns], hourly_delta(train_frame))
+
+    val_actual = val_frame[features.TARGET]
+    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
+        "lag_1h"
+    ].to_numpy(dtype=float)
+    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
+    val_baseline_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_24h")
+    )
+    val_persistence_metrics = metrics.compute_metrics(
+        val_actual, models.seasonal_naive_predict(val_frame, "lag_1h")
+    )
 
     actual = test_frame[features.TARGET]
     baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_24h")
@@ -363,9 +446,6 @@ def train_hourly_histgb():
     persistence_metrics = metrics.compute_metrics(
         actual, models.seasonal_naive_predict(test_frame, "lag_1h")
     )
-
-    model = models.build_hourly_model()
-    model.fit(train_frame[columns], hourly_delta(train_frame))
     model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
         "lag_1h"
     ].to_numpy(dtype=float)
@@ -381,6 +461,9 @@ def train_hourly_histgb():
         ("baseline", baseline_metrics),
         ("persistence", persistence_metrics),
         ("hourly", model_metrics),
+        ("val_baseline", val_baseline_metrics),
+        ("val_persistence", val_persistence_metrics),
+        ("val", val_metrics),
     ):
         for key, value in values.items():
             if key != "n" and value is not None:
@@ -393,19 +476,21 @@ def train_hourly_histgb():
             "max_iter": config.HOURLY_HISTGB_ITER,
             "random_state": config.TRAIN_SEED,
             "target_mode": "diff",
-            "baseline_lag": "lag_24h",
+            "baseline_lag": "lag_1h",
             "n_features": len(columns),
             "min_improvement": config.HOURLY_MIN_IMPROVEMENT,
         },
         "metrics": combined,
         "tags": {
-            "dataset_version": storage.object_version(config.FEATURES_KEY),
+            "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
             "row_count": str(len(model_frame)),
             "feature_list": ",".join(columns),
             "seed": str(config.TRAIN_SEED),
             "git_commit": config.GIT_COMMIT,
             "freq": "hourly",
-            "data_source": f"s3://{config.LAKE_BUCKET}/{config.FEATURES_KEY}",
+            "val_start": val_frame["ts_utc"].min().isoformat(),
+            "val_end": val_frame["ts_utc"].max().isoformat(),
+            "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
         },
         "model": model,
         "feature_importance": None,
@@ -414,9 +499,9 @@ def train_hourly_histgb():
         result,
         model_name=config.HOURLY_MODEL_NAME,
         experiment=config.HOURLY_EXPERIMENT,
-        metric_key="mae",
+        metric_key="val_mae",
         alias=config.HOURLY_MODEL_ALIAS,
-        baseline_mae=persistence_metrics["mae"],
+        baseline_mae=val_persistence_metrics["mae"],
         min_improvement=config.HOURLY_MIN_IMPROVEMENT,
     )
     return {

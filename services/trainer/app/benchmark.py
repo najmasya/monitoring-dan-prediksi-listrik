@@ -270,7 +270,7 @@ def setup():
 
 def run_tags(frame):
     return {
-        "dataset_version": storage.object_version(config.FEATURES_KEY),
+        "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
         "row_count": str(len(frame)),
         "git_commit": config.GIT_COMMIT,
         "freq": FREQ,

@@ -21,22 +21,20 @@ def build_features(frame):
     data = data.sort_values(["ba", "ts_utc"]).reset_index(drop=True)
     grouped = data.groupby("ba", sort=False)["demand_mwh"]
 
-    if "hour_of_day" not in data.columns:
-        data["hour_of_day"] = data["ts_utc"].dt.hour
-    if "day_of_week" not in data.columns:
-        data["day_of_week"] = data["ts_utc"].dt.dayofweek
-    if "is_weekend" not in data.columns:
-        data["is_weekend"] = data["ts_utc"].dt.dayofweek.isin([5, 6]).astype(int)
-    if "month" not in data.columns:
-        data["month"] = data["ts_utc"].dt.month
-    if "lag_1h" not in data.columns:
-        data["lag_1h"] = grouped.shift(1)
-    if "lag_2h" not in data.columns:
-        data["lag_2h"] = grouped.shift(2)
-    if "rolling_mean_24h" not in data.columns:
-        data["rolling_mean_24h"] = grouped.transform(lambda s: s.shift(1).rolling(24, min_periods=1).mean())
-    if "rolling_std_24h" not in data.columns:
-        data["rolling_std_24h"] = grouped.transform(lambda s: s.shift(1).rolling(24, min_periods=2).std())
+    data["hour_of_day"] = data["ts_utc"].dt.hour
+    data["day_of_week"] = data["ts_utc"].dt.dayofweek
+    data["is_weekend"] = data["ts_utc"].dt.dayofweek.isin([5, 6]).astype(int)
+    data["month"] = data["ts_utc"].dt.month
+    data["lag_1h"] = grouped.shift(1)
+    data["lag_2h"] = grouped.shift(2)
+    data["lag_24h"] = grouped.shift(24)
+    data["lag_168h"] = grouped.shift(168)
+    data["rolling_mean_24h"] = grouped.transform(
+        lambda s: s.shift(1).rolling(24, min_periods=1).mean()
+    )
+    data["rolling_std_24h"] = grouped.transform(
+        lambda s: s.shift(1).rolling(24, min_periods=2).std()
+    )
     return data
 
 
