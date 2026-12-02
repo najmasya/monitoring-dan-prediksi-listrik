@@ -273,3 +273,43 @@ def test_weekly_forecast_covers_each_ba_and_publishes_expected_schema(monkeypatc
     prediction = output.set_index("ba")["predicted"]
     assert prediction["A"] == pytest.approx(559.0)
     assert prediction["B"] == pytest.approx(554.0)
+
+
+def test_daily_forecast_skips_ba_when_recent_history_has_gap(monkeypatch):
+    raw = daily_frame_for("A", 45)
+    raw.loc[38:43, "demand_daily"] = np.nan
+
+    monkeypatch.setattr(dataset, "load_daily_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+
+    def fail_write(*args, **kwargs):
+        raise AssertionError("skipped forecast must not write output")
+
+    monkeypatch.setattr(jobs.storage, "write_parquet", fail_write)
+
+    result = jobs.daily_forecast()
+
+    assert result["status"] == "skipped"
+    assert result["count"] == 0
+    assert result["skipped"][0]["ba"] == "A"
+
+
+def test_weekly_forecast_skips_ba_when_recent_history_has_gap(monkeypatch):
+    raw = weekly_frame_for("A", 60)
+    raw.loc[53:58, "demand_weekly"] = np.nan
+
+    monkeypatch.setattr(dataset, "load_weekly_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+
+    def fail_write(*args, **kwargs):
+        raise AssertionError("skipped forecast must not write output")
+
+    monkeypatch.setattr(jobs.storage, "write_parquet", fail_write)
+
+    result = jobs.weekly_forecast()
+
+    assert result["status"] == "skipped"
+    assert result["count"] == 0
+    assert result["skipped"][0]["ba"] == "A"

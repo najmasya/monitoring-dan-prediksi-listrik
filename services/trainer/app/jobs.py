@@ -51,6 +51,17 @@ def validate_inference_features(row, columns, time_column="ts_utc"):
         raise ValueError(f"Missing inference features {bad_columns} for {bad_rows}")
 
 
+def filter_inference_rows(row, columns, time_column="ts_utc"):
+    missing = row[columns].isna().any(axis=1)
+    skipped = (
+        row.loc[missing, ["ba", time_column]]
+        .drop_duplicates()
+        .assign(reason="insufficient recent history for inference features")
+        .to_dict("records")
+    )
+    return row.loc[~missing].reset_index(drop=True), skipped
+
+
 def batch_inference():
     raw = dataset.load_dataset()
     prepared = features.build_features(raw)
@@ -125,6 +136,15 @@ def hourly_forecast():
     row = prepared.merge(target, on=["ba", "ts_utc"], how="inner")
     if row.empty:
         raise ValueError("No inference rows matched the target timestamps")
+    row, skipped = filter_inference_rows(row, columns)
+    if row.empty:
+        return {
+            "status": "skipped",
+            "model_version": version,
+            "count": 0,
+            "skipped": skipped,
+            "reason": "Insufficient recent history for hourly inference features",
+        }
     validate_inference_features(row, columns)
 
     delta = np.asarray(model.predict(row[columns]), dtype=float)
@@ -151,6 +171,7 @@ def hourly_forecast():
         "model_version": version,
         "count": len(output),
         "target_timestamp": row["ts_utc"].max().isoformat(),
+        "skipped": skipped,
         "predictions": output.to_dict("records"),
     }
 
@@ -292,11 +313,20 @@ def daily_forecast():
     future = target.assign(**{features.DAILY_TARGET: np.nan})
     extended = pd.concat(
         [raw[["ba", "date", features.DAILY_TARGET]], future], ignore_index=True
-    )
+    ).drop_duplicates(["ba", "date"], keep="last")
     enriched = features.build_daily_features(extended)
     row = enriched.merge(target, on=["ba", "date"], how="inner")
     if row.empty:
         raise ValueError("No daily forecast rows matched the target dates")
+    row, skipped = filter_inference_rows(row, columns, time_column="date")
+    if row.empty:
+        return {
+            "status": "skipped",
+            "model_version": version,
+            "count": 0,
+            "skipped": skipped,
+            "reason": "Insufficient recent history for daily inference features",
+        }
     validate_inference_features(row, columns, time_column="date")
 
     delta = model.predict(row[columns])
@@ -323,6 +353,7 @@ def daily_forecast():
         "model_version": version,
         "count": len(output),
         "target_date": row["date"].max().isoformat(),
+        "skipped": skipped,
         "predictions": output.to_dict("records"),
     }
 
@@ -466,11 +497,20 @@ def weekly_forecast():
     future = target.assign(**{features.WEEKLY_TARGET: np.nan})
     extended = pd.concat(
         [raw[["ba", "date", features.WEEKLY_TARGET]], future], ignore_index=True
-    )
+    ).drop_duplicates(["ba", "date"], keep="last")
     enriched = features.build_weekly_features(extended)
     row = enriched.merge(target, on=["ba", "date"], how="inner")
     if row.empty:
         raise ValueError("No weekly forecast rows matched the target dates")
+    row, skipped = filter_inference_rows(row, columns, time_column="date")
+    if row.empty:
+        return {
+            "status": "skipped",
+            "model_version": version,
+            "count": 0,
+            "skipped": skipped,
+            "reason": "Insufficient recent history for weekly inference features",
+        }
     validate_inference_features(row, columns, time_column="date")
 
     delta = model.predict(row[columns])
@@ -499,6 +539,7 @@ def weekly_forecast():
         "model_version": version,
         "count": len(output),
         "target_date": row["date"].max().isoformat(),
+        "skipped": skipped,
         "predictions": output.to_dict("records"),
     }
 
