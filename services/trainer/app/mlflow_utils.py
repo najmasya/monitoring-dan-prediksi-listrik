@@ -31,12 +31,17 @@ def should_promote(
     min_improvement=0.0,
     has_champion=True,
     same_window=True,
+    allow_window_mismatch=False,
 ):
     if candidate_mae is None:
         return False
     if baseline_mae is not None and candidate_mae > baseline_mae * (1 - min_improvement):
         return False
-    if not has_champion or current_mae is None or not same_window:
+    if not has_champion:
+        return True
+    if not same_window:
+        return bool(allow_window_mismatch)
+    if current_mae is None:
         return True
     return candidate_mae <= current_mae
 
@@ -50,6 +55,7 @@ def promote(
     baseline_mae=None,
     min_improvement=0.0,
     tags=None,
+    allow_window_mismatch=False,
 ):
     client = MlflowClient()
     model_name = model_name or config.MLFLOW_MODEL_NAME
@@ -79,6 +85,7 @@ def promote(
         min_improvement,
         has_champion,
         same_window,
+        allow_window_mismatch=allow_window_mismatch,
     )
     if decision:
         client.set_registered_model_alias(model_name, alias, str(version))
@@ -93,7 +100,10 @@ def log_run(
     alias=None,
     baseline_mae=None,
     min_improvement=0.0,
+    allow_window_mismatch=None,
 ):
+    if allow_window_mismatch is None:
+        allow_window_mismatch = config.PROMOTION_ALLOW_WINDOW_MISMATCH
     setup(experiment)
     model_name = model_name or config.MLFLOW_MODEL_NAME
     with mlflow.start_run(run_name=result["run_name"]) as run:
@@ -109,11 +119,12 @@ def log_run(
         promoted = promote(
             registered.version,
             result["metrics"],
-            model_name,
-            alias,
-            metric_key,
-            baseline_mae,
-            min_improvement,
-            result.get("tags"),
+            model_name=model_name,
+            alias=alias,
+            metric_key=metric_key,
+            baseline_mae=baseline_mae,
+            min_improvement=min_improvement,
+            tags=result.get("tags"),
+            allow_window_mismatch=allow_window_mismatch,
         )
         return run.info.run_id, registered.version, promoted

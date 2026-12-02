@@ -13,6 +13,9 @@ MLFLOW_MODEL_ALIAS = os.getenv("MLFLOW_MODEL_ALIAS", "champion_hourly_histgb")
 MLFLOW_EXPERIMENT = os.getenv("MLFLOW_EXPERIMENT", "demand_forecasting_hourly_histgb")
 TRAIN_SPLIT = tuple(float(x.strip()) for x in os.getenv("TRAIN_SPLIT", "0.70,0.15,0.15").split(","))
 TRAIN_SEED = int(os.getenv("TRAIN_SEED", "42"))
+PROMOTION_ALLOW_WINDOW_MISMATCH = os.getenv(
+    "PROMOTION_ALLOW_WINDOW_MISMATCH", "false"
+).strip().lower() in {"1", "true", "yes", "on"}
 JOB_RUNNER_TOKEN = os.getenv("JOB_RUNNER_TOKEN", "change-me")
 GIT_COMMIT = os.getenv("GIT_COMMIT", "unknown")
 DAILY_FORECAST_KEY = os.getenv("DAILY_FORECAST_KEY", "gold/marts/demand_forecast_daily.parquet")

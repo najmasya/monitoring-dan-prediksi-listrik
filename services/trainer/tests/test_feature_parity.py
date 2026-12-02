@@ -99,8 +99,20 @@ def test_should_promote_gates_on_validation_baseline():
 
 def test_should_promote_compares_champion_only_on_same_window():
     assert not mlflow_utils.should_promote(7.0, 6.0, baseline_mae=None)
-    assert mlflow_utils.should_promote(7.0, 6.0, baseline_mae=None, same_window=False)
+    assert not mlflow_utils.should_promote(7.0, 6.0, baseline_mae=None, same_window=False)
+    assert mlflow_utils.should_promote(
+        7.0, 6.0, baseline_mae=None, same_window=False, allow_window_mismatch=True
+    )
     assert mlflow_utils.should_promote(5.0, 6.0, baseline_mae=None)
+
+
+def test_should_promote_blocks_legacy_champion_on_window_mismatch():
+    assert not mlflow_utils.should_promote(
+        7.0, None, baseline_mae=8.0, same_window=False
+    )
+    assert mlflow_utils.should_promote(
+        7.0, None, baseline_mae=8.0, same_window=False, allow_window_mismatch=True
+    )
 
 
 def test_load_dataset_reads_demand_mart_only(monkeypatch):
