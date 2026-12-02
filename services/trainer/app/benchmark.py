@@ -5,29 +5,16 @@ import time
 import mlflow
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
 
-from . import config, dataset, features, metrics, storage
+from . import config, dataset, features, jobs, metrics, models, storage
 
 EXPERIMENT = os.getenv("BENCHMARK_EXPERIMENT", "model_benchmark")
 FREQ = os.getenv("BENCHMARK_FREQ", "hourly")
-FOLDS = int(os.getenv("BENCHMARK_FOLDS", "4"))
-VALIDATION_HOURS = int(os.getenv("BENCHMARK_VALIDATION_HOURS", str(24 * 183)))
-VALIDATION_DAYS = int(os.getenv("BENCHMARK_VALIDATION_DAYS", "90"))
-VALIDATION_WEEKS = int(os.getenv("BENCHMARK_VALIDATION_WEEKS", "13"))
-HISTGB_ITER = int(os.getenv("BENCHMARK_HISTGB_ITER", "200"))
-
-CYCLIC = ["hour_sin", "hour_cos", "dow_sin", "dow_cos", "trend"]
-LEVEL_FEATURES = CYCLIC + ["lag_1h", "lag_24h"]
-DIFF_FEATURES = CYCLIC + ["lag_1h"]
-DAILY_CYCLIC = ["dow_sin", "dow_cos", "month_sin", "month_cos", "doy_sin", "doy_cos", "trend"]
-DAILY_LEVEL_FEATURES = DAILY_CYCLIC + ["lag_1d", "lag_7d"]
-DAILY_DIFF_FEATURES = DAILY_CYCLIC + ["lag_1d", "lag_7d"]
-WEEKLY_CYCLIC = ["woy_sin", "woy_cos", "month_sin", "month_cos", "trend"]
-WEEKLY_LEVEL_FEATURES = WEEKLY_CYCLIC + ["lag_1w", "lag_4w"]
-WEEKLY_DIFF_FEATURES = WEEKLY_CYCLIC + ["lag_1w", "lag_4w"]
-LAG_COLUMNS = ["lag_1h", "lag_2h", "lag_24h", "lag_168h", "rolling_mean_24h", "rolling_std_24h"]
+BENCHMARK_TREES = int(os.getenv("BENCHMARK_TREES", "200"))
 METRIC_KEYS = ["mae", "rmse", "mape", "smape"]
+TEST_METRIC_KEYS = [f"test_{key}" for key in METRIC_KEYS]
+SUMMARY_KEYS = METRIC_KEYS + TEST_METRIC_KEYS + ["model_bytes", "fit_seconds", "test_n"]
 
 
 def is_daily():
@@ -58,36 +45,6 @@ def time_column():
     return "ts_utc" if not (is_daily() or is_weekly()) else "date"
 
 
-def validation_length():
-    if is_weekly():
-        return VALIDATION_WEEKS
-    if is_daily():
-        return VALIDATION_DAYS
-    return VALIDATION_HOURS
-
-
-def mask_gaps(frame):
-    data = frame.copy()
-    gap = data.groupby("ba")["ts_utc"].diff()
-    invalid = gap.notna() & gap.ne(pd.Timedelta(hours=1))
-    columns = [column for column in LAG_COLUMNS if column in data.columns]
-    data.loc[invalid, columns] = np.nan
-    return data
-
-
-def augment(frame):
-    data = frame.copy()
-    origin = data["ts_utc"].min()
-    hour = data["ts_utc"].dt.hour
-    dow = data["ts_utc"].dt.dayofweek
-    data["hour_sin"] = np.sin(2 * np.pi * hour / 24)
-    data["hour_cos"] = np.cos(2 * np.pi * hour / 24)
-    data["dow_sin"] = np.sin(2 * np.pi * dow / 7)
-    data["dow_cos"] = np.cos(2 * np.pi * dow / 7)
-    data["trend"] = (data["ts_utc"] - origin).dt.total_seconds() / 86400
-    return data
-
-
 def load_frame():
     if is_weekly():
         raw = dataset.load_weekly_dataset()
@@ -98,9 +55,8 @@ def load_frame():
         prepared = features.build_daily_features(raw)
         return features.select_daily_features(prepared)
     raw = dataset.load_dataset()
-    prepared = mask_gaps(features.build_features(raw))
-    frame, columns = features.select_features(prepared)
-    return augment(frame), columns
+    prepared = features.build_features(raw)
+    return features.select_features(prepared)
 
 
 def target(frame, mode):
@@ -116,38 +72,37 @@ def inverse(frame, prediction, mode):
     return np.asarray(prediction, dtype=float)
 
 
-def make_folds(frame):
-    stamps = pd.Index(frame[time_column()].drop_duplicates().sort_values())
-    length = validation_length()
-    folds = []
-    for number in range(1, FOLDS + 1):
-        end = len(stamps) - (FOLDS - number) * length
-        start = end - length
-        if start <= 0:
-            continue
-        start_ts, end_ts = stamps[start], stamps[end - 1]
-        train = frame[frame[time_column()].lt(start_ts)]
-        valid = frame[frame[time_column()].ge(start_ts) & frame[time_column()].le(end_ts)]
-        if len(train) and len(valid):
-            folds.append((number, train, valid))
-    return folds
+def split_frame(frame):
+    train, valid, test = jobs.split_data(frame, config.TRAIN_SPLIT, time_column())
+    if len(train) == 0 or len(valid) == 0 or len(test) == 0:
+        raise ValueError("Not enough rows for the configured train/val/test split")
+    return [(1, train, valid, test)]
 
 
 def naive(fn):
-    def predict(train, valid):
+    def predict(train, valid, test):
         started = time.monotonic()
-        prediction = np.asarray(fn(train, valid), dtype=float)
-        return prediction, 0, time.monotonic() - started
+        valid_prediction = np.asarray(fn(train, valid), dtype=float)
+        test_prediction = np.asarray(fn(train, test), dtype=float)
+        return valid_prediction, test_prediction, 0, time.monotonic() - started
+
     return predict
 
 
 def sklearn_predictor(factory, columns, mode):
-    def predict(train, valid):
+    def predict(train, valid, test):
         started = time.monotonic()
         model = factory()
         model.fit(train[columns], target(train, mode))
-        prediction = inverse(valid, model.predict(valid[columns]), mode)
-        return prediction, len(pickle.dumps(model)), time.monotonic() - started
+        valid_prediction = inverse(valid, model.predict(valid[columns]), mode)
+        test_prediction = inverse(test, model.predict(test[columns]), mode)
+        return (
+            valid_prediction,
+            test_prediction,
+            len(pickle.dumps(model)),
+            time.monotonic() - started,
+        )
+
     return predict
 
 
@@ -167,71 +122,59 @@ def drift_predictor(per_period):
         else:
             drift = pd.Series(delta.mean(), index=valid.index)
         return valid[lag_column()].to_numpy(dtype=float) + drift.to_numpy(dtype=float)
+
     return fn
 
 
-def sarimax_predictor(train, valid):
-    from statsmodels.tsa.statespace.sarimax import SARIMAX
-    started = time.monotonic()
-    series = train[target_column()].to_numpy(dtype=float)
-    actual = valid[target_column()].to_numpy(dtype=float)
+def histgb_factory():
     if is_weekly():
-        seasonal_order = (1, 0, 1, 52)
-    elif is_daily():
-        seasonal_order = (1, 0, 1, 7)
-    else:
-        seasonal_order = (0, 0, 0, 0)
-    result = SARIMAX(
-        series,
-        order=(1, 1, 1),
-        seasonal_order=seasonal_order,
-        enforce_stationarity=False,
-        enforce_invertibility=False,
-    ).fit(disp=False)
-    extended = result.append(actual, refit=False)
-    start = len(series)
-    prediction = np.asarray(
-        extended.predict(start=start, end=start + len(actual) - 1, dynamic=False),
-        dtype=float,
+        return models.build_weekly_model()
+    if is_daily():
+        return models.build_daily_model()
+    return models.build_hourly_model()
+
+
+def tree_factory(model_class):
+    return model_class(
+        n_estimators=BENCHMARK_TREES,
+        random_state=config.TRAIN_SEED,
+        n_jobs=-1,
     )
-    limit = float(np.nanmax(series)) * 10
-    if not np.isfinite(prediction).all() or np.nanmax(np.abs(prediction)) > limit:
-        raise ValueError("unstable sarimax prediction")
-    return prediction, len(pickle.dumps(result.params)), time.monotonic() - started
 
 
 def candidates(production_columns):
     if is_weekly():
-        diff = WEEKLY_DIFF_FEATURES
         seasonal_column = "lag_52w"
     elif is_daily():
-        diff = DAILY_DIFF_FEATURES
         seasonal_column = "lag_7d"
     else:
-        diff = DIFF_FEATURES
         seasonal_column = "lag_24h"
     return [
-        ("seasonal_naive", naive(lambda tr, va: va[seasonal_column].to_numpy(dtype=float))),
-        ("persistence_drift", naive(drift_predictor(True))),
         (
-            "histgb_diff",
+            "random_forest_diff",
             sklearn_predictor(
-                lambda: HistGradientBoostingRegressor(
-                    max_iter=HISTGB_ITER, random_state=config.TRAIN_SEED
-                ),
-                diff,
-                "diff",
+                lambda: tree_factory(RandomForestRegressor), production_columns, "diff"
             ),
         ),
+        ("histgb_diff", sklearn_predictor(histgb_factory, production_columns, "diff")),
+        (
+            "extra_trees_diff",
+            sklearn_predictor(
+                lambda: tree_factory(ExtraTreesRegressor), production_columns, "diff"
+            ),
+        ),
+        ("seasonal_naive", naive(lambda tr, va: va[seasonal_column].to_numpy(dtype=float))),
+        ("persistence_drift", naive(drift_predictor(True))),
     ]
 
 
 def evaluate(predictor, folds):
     rows = []
-    for number, train, valid in folds:
+    for number, train, valid, test in folds:
         try:
-            prediction, size, seconds = predictor(train, valid)
-            result = metrics.compute_metrics(valid[target_column()], prediction)
+            valid_prediction, test_prediction, size, seconds = predictor(train, valid, test)
+            result = metrics.compute_metrics(valid[target_column()], valid_prediction)
+            test_result = metrics.compute_metrics(test[target_column()], test_prediction)
             result.update(
                 {
                     "fold": number,
@@ -240,9 +183,12 @@ def evaluate(predictor, folds):
                     "status": "ok",
                 }
             )
+            for key in METRIC_KEYS:
+                result[f"test_{key}"] = test_result[key]
+            result["test_n"] = test_result["n"]
         except Exception as exc:
             result = {"fold": number, "status": f"error: {type(exc).__name__}"}
-            for key in METRIC_KEYS + ["model_bytes", "fit_seconds"]:
+            for key in SUMMARY_KEYS:
                 result[key] = None
         rows.append(result)
     return rows
@@ -250,7 +196,7 @@ def evaluate(predictor, folds):
 
 def summarize(rows):
     summary = {}
-    for key in METRIC_KEYS + ["model_bytes", "fit_seconds"]:
+    for key in SUMMARY_KEYS:
         values = [
             row[key]
             for row in rows
@@ -259,7 +205,7 @@ def summarize(rows):
         summary[f"mean_{key}"] = float(np.mean(values)) if values else None
         summary[f"worst_{key}"] = float(np.max(values)) if values else None
     summary["folds_ok"] = int(sum(row.get("status") == "ok" for row in rows))
-    summary["eligible"] = int(summary["folds_ok"] == FOLDS)
+    summary["eligible"] = int(summary["folds_ok"] == len(rows))
     return summary
 
 
@@ -268,25 +214,45 @@ def setup():
     mlflow.set_experiment(EXPERIMENT)
 
 
-def run_tags(frame):
+def run_tags(frame, columns, train, valid, test):
+    time_key = time_column()
     return {
         "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
         "row_count": str(len(frame)),
+        "feature_list": ",".join(columns),
         "git_commit": config.GIT_COMMIT,
         "freq": FREQ,
         "horizon": "one_step",
-        "folds": str(FOLDS),
-        "validation": str(validation_length()),
+        "split": ",".join(str(value) for value in config.TRAIN_SPLIT),
+        "seed": str(config.TRAIN_SEED),
+        "train_rows": str(len(train)),
+        "val_rows": str(len(valid)),
+        "test_rows": str(len(test)),
+        "val_start": valid[time_key].min().isoformat(),
+        "val_end": valid[time_key].max().isoformat(),
+        "test_start": test[time_key].min().isoformat(),
+        "test_end": test[time_key].max().isoformat(),
     }
 
 
-def log_candidate(name, rows, summary, tags):
+def log_candidate(name, rows, summary, tags, columns):
     with mlflow.start_run(run_name=name):
         mlflow.set_tags({**tags, "benchmark": "true", "model": name})
-        mlflow.log_param("candidate", name)
+        mlflow.log_params(
+            {
+                "candidate": name,
+                "target_mode": "diff",
+                "n_features": len(columns),
+                "feature_list": ",".join(columns),
+            }
+        )
         mlflow.log_metrics({key: value for key, value in summary.items() if value is not None})
         for row in rows:
-            values = {key: row[key] for key in METRIC_KEYS if row.get(key) is not None}
+            values = {
+                key: row[key]
+                for key in METRIC_KEYS + TEST_METRIC_KEYS
+                if row.get(key) is not None
+            }
             if values:
                 mlflow.log_metrics(values, step=int(row["fold"]))
         mlflow.log_text(pd.DataFrame(rows).to_csv(index=False), "fold_metrics.csv")
@@ -305,17 +271,16 @@ def log_summary(all_rows, leaderboard, tags):
 
 def main():
     frame, production_columns = load_frame()
-    folds = make_folds(frame)
-    if not folds:
-        raise ValueError("Not enough data for walk-forward folds")
+    folds = split_frame(frame)
+    _, train, valid, test = folds[0]
     setup()
-    tags = run_tags(frame)
+    tags = run_tags(frame, production_columns, train, valid, test)
     all_rows = []
     leaderboard = []
     for name, predictor in candidates(production_columns):
         rows = evaluate(predictor, folds)
         summary = summarize(rows)
-        log_candidate(name, rows, summary, tags)
+        log_candidate(name, rows, summary, tags, production_columns)
         for row in rows:
             all_rows.append({"candidate": name, **row})
         leaderboard.append({"candidate": name, **summary})
@@ -329,6 +294,7 @@ def main():
         "mean_mae",
         "mean_mape",
         "worst_mae",
+        "mean_test_mae",
         "mean_model_bytes",
         "folds_ok",
         "eligible",
