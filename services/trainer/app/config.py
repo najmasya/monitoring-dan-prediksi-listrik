@@ -7,6 +7,10 @@ LAKE_BUCKET = os.getenv("LAKE_BUCKET", "lake")
 DEMAND_MART_KEY = os.getenv("DEMAND_MART_KEY", "gold/marts/demand_hourly.parquet")
 FEATURES_KEY = os.getenv("FEATURES_KEY", "gold/features/demand_training.parquet")
 FORECAST_KEY = os.getenv("FORECAST_KEY", "gold/marts/forecast_accuracy.parquet")
+HOURLY_FORECAST_KEY = os.getenv(
+    "HOURLY_FORECAST_KEY", "gold/marts/demand_forecast_hourly.parquet"
+)
+BATCH_EVAL_HOURS = int(os.getenv("BATCH_EVAL_HOURS", "720"))
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 MLFLOW_MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "demand_hourly_forecaster")
 MLFLOW_MODEL_ALIAS = os.getenv("MLFLOW_MODEL_ALIAS", "champion_hourly_histgb")

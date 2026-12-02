@@ -27,6 +27,12 @@ def batch_inference(x_token: str = Header(None, alias="X-Token")):
     return jobs.batch_inference()
 
 
+@app.post("/hourly-forecast")
+def hourly_forecast(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.hourly_forecast()
+
+
 @app.post("/daily-train")
 def daily_train(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)

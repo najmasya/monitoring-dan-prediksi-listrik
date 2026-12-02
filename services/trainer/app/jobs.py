@@ -53,6 +53,60 @@ def validate_inference_features(row, columns, time_column="ts_utc"):
 
 def batch_inference():
     raw = dataset.load_dataset()
+    prepared = features.build_features(raw)
+    model_frame, columns = features.select_features(prepared)
+    if model_frame.empty:
+        raise ValueError("No rows available for batch evaluation")
+    model = mlflow_utils.load_champion(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
+    version = str(
+        mlflow_utils.champion_version(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
+    )
+
+    eval_frame = (
+        model_frame.sort_values(["ba", "ts_utc"])
+        .groupby("ba", sort=False)
+        .tail(config.BATCH_EVAL_HOURS)
+        .sort_values(["ba", "ts_utc"])
+        .reset_index(drop=True)
+    )
+    if eval_frame.empty:
+        raise ValueError("No evaluation rows available")
+
+    delta = np.asarray(model.predict(eval_frame[columns]), dtype=float)
+    prediction = delta + eval_frame["lag_1h"].to_numpy(dtype=float)
+    actual = eval_frame[features.TARGET].to_numpy(dtype=float)
+    abs_error = np.abs(actual - prediction)
+    output = pd.DataFrame(
+        {
+            "ba": eval_frame["ba"].to_numpy(),
+            "ts_utc": eval_frame["ts_utc"].to_numpy(),
+            "input_record_id": [
+                f"demand:{ba}:{ts.isoformat()}"
+                for ba, ts in zip(eval_frame["ba"], eval_frame["ts_utc"])
+            ],
+            "predicted_at": pd.Timestamp.now(tz="UTC"),
+            "status": "success",
+            "model_version": version,
+            "actual": actual,
+            "predicted": prediction,
+            "abs_error": abs_error,
+        }
+    )
+    storage.write_parquet(output, config.FORECAST_KEY)
+    result = metrics.compute_metrics(actual, prediction)
+    return {
+        "status": "success",
+        "model_version": version,
+        "count": len(output),
+        "evaluation_hours": config.BATCH_EVAL_HOURS,
+        "evaluation_end": eval_frame["ts_utc"].max().isoformat(),
+        "metrics": result,
+        "predictions": output.to_dict("records"),
+    }
+
+
+def hourly_forecast():
+    raw = dataset.load_dataset()
     _, columns = features.select_features(features.build_features(raw))
     model = mlflow_utils.load_champion(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
     version = str(
@@ -91,7 +145,7 @@ def batch_inference():
             "abs_error": None,
         }
     )
-    storage.write_parquet(output, config.FORECAST_KEY)
+    storage.write_parquet(output, config.HOURLY_FORECAST_KEY)
     return {
         "status": "success",
         "model_version": version,
@@ -452,7 +506,7 @@ def weekly_forecast():
 def forecast_all():
     return {
         "status": "success",
-        "hourly": batch_inference(),
+        "hourly": hourly_forecast(),
         "daily": daily_forecast(),
         "weekly": weekly_forecast(),
     }

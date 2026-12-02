@@ -148,6 +148,52 @@ class FakeModel:
         return np.zeros(len(X))
 
 
+def test_batch_inference_writes_accuracy_rows(monkeypatch):
+    raw = hourly_frame(200)
+    captured = {}
+
+    monkeypatch.setattr(dataset, "load_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+    monkeypatch.setattr(config, "BATCH_EVAL_HOURS", 5)
+    monkeypatch.setattr(
+        jobs.storage, "write_parquet", lambda frame, key: captured.__setitem__(key, frame)
+    )
+
+    result = jobs.batch_inference()
+    output = captured[config.FORECAST_KEY]
+
+    assert result["count"] == 5
+    assert result["evaluation_hours"] == 5
+    assert result["metrics"]["n"] == 5
+    assert output["actual"].notna().all()
+    assert output["predicted"].notna().all()
+    assert output["abs_error"].notna().all()
+    assert output["abs_error"].tolist() == pytest.approx([1.0] * 5)
+    assert output["input_record_id"].str.startswith("demand:").all()
+
+
+def test_hourly_forecast_writes_next_hour_only(monkeypatch):
+    raw = hourly_frame(200)
+    captured = {}
+
+    monkeypatch.setattr(dataset, "load_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+    monkeypatch.setattr(
+        jobs.storage, "write_parquet", lambda frame, key: captured.__setitem__(key, frame)
+    )
+
+    result = jobs.hourly_forecast()
+    output = captured[config.HOURLY_FORECAST_KEY]
+
+    assert result["count"] == 1
+    assert output["actual"].isna().all()
+    assert output["abs_error"].isna().all()
+    assert output["predicted"].iloc[0] == pytest.approx(199.0)
+    assert output["ts_utc"].iloc[0] == raw["ts_utc"].iloc[-1] + pd.Timedelta(hours=1)
+
+
 def daily_frame_for(ba, days, start="2026-01-01"):
     dates = pd.date_range(start, periods=days, freq="D", tz="UTC")
     return pd.DataFrame(

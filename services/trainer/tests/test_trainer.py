@@ -120,7 +120,13 @@ def test_build_daily_model():
 
 
 def test_weekly_and_all_endpoints_require_token():
-    for path in ("/hourly-train", "/weekly-train", "/weekly-forecast", "/forecast-all"):
+    for path in (
+        "/hourly-train",
+        "/hourly-forecast",
+        "/weekly-train",
+        "/weekly-forecast",
+        "/forecast-all",
+    ):
         assert client.post(path).status_code == 401
 
 
