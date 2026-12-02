@@ -4,11 +4,21 @@ import pandas as pd
 from . import config, dataset, features, metrics, mlflow_utils, models, storage
 
 
-def split_data(frame, ratios):
-    total = len(frame)
+def split_data(frame, ratios, time_column="ts_utc"):
+    if time_column not in frame.columns:
+        raise ValueError(f"Missing time column for split: {time_column}")
+    timestamps = pd.Index(frame[time_column].drop_duplicates().sort_values())
+    total = len(timestamps)
     train_end = int(total * ratios[0])
     val_end = train_end + int(total * ratios[1])
-    return frame.iloc[:train_end], frame.iloc[train_end:val_end], frame.iloc[val_end:]
+    train_times = timestamps[:train_end]
+    val_times = timestamps[train_end:val_end]
+    test_times = timestamps[val_end:]
+    return (
+        frame[frame[time_column].isin(train_times)],
+        frame[frame[time_column].isin(val_times)],
+        frame[frame[time_column].isin(test_times)],
+    )
 
 
 def train():
@@ -33,11 +43,11 @@ def check_hourly_continuity(ordered):
         )
 
 
-def validate_inference_features(row, columns):
+def validate_inference_features(row, columns, time_column="ts_utc"):
     missing = row[columns].isna()
     if missing.any().any():
         bad_columns = missing.columns[missing.any()].tolist()
-        bad_rows = row.loc[missing.any(axis=1), ["ba", "ts_utc"]].to_dict("records")
+        bad_rows = row.loc[missing.any(axis=1), ["ba", time_column]].to_dict("records")
         raise ValueError(f"Missing inference features {bad_columns} for {bad_rows}")
 
 
@@ -99,7 +109,9 @@ def train_daily():
     raw = dataset.load_daily_dataset()
     prepared = features.build_daily_features(raw)
     model_frame, columns = features.select_daily_features(prepared)
-    train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
+    train_frame, val_frame, test_frame = split_data(
+        model_frame, config.TRAIN_SPLIT, time_column="date"
+    )
     if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
         raise ValueError("Not enough rows for the configured train/val/test split")
 
@@ -214,34 +226,33 @@ def daily_forecast():
     )
     if latest.empty:
         raise ValueError("No valid daily demand observations available")
-    target_date = latest["date"] + pd.Timedelta(days=1)
-    future = pd.DataFrame(
-        {
-            "ba": latest["ba"].to_numpy(),
-            "date": target_date.to_numpy(),
-            features.DAILY_TARGET: np.nan,
-        }
-    )
+    target = latest.assign(date=latest["date"] + pd.Timedelta(days=1))
+    future = target.assign(**{features.DAILY_TARGET: np.nan})
     extended = pd.concat(
         [raw[["ba", "date", features.DAILY_TARGET]], future], ignore_index=True
     )
     enriched = features.build_daily_features(extended)
-    row = enriched[enriched["date"].eq(target_date.max())].copy()
+    row = enriched.merge(target, on=["ba", "date"], how="inner")
+    if row.empty:
+        raise ValueError("No daily forecast rows matched the target dates")
+    validate_inference_features(row, columns, time_column="date")
+
     delta = model.predict(row[columns])
     prediction = np.asarray(delta, dtype=float) + row["lag_1d"].to_numpy(dtype=float)
     output = pd.DataFrame(
         {
             "ba": row["ba"].to_numpy(),
-            "date": target_date.to_numpy(),
+            "date": row["date"].to_numpy(),
             "input_record_id": [
                 f"demand_daily:{ba}:{date.date().isoformat()}"
-                for ba, date in zip(row["ba"], target_date)
+                for ba, date in zip(row["ba"], row["date"])
             ],
             "predicted_at": pd.Timestamp.now(tz="UTC"),
             "status": "success",
             "predicted": prediction,
             "model_version": version,
             "actual": None,
+            "abs_error": None,
         }
     )
     storage.write_parquet(output, config.DAILY_FORECAST_KEY)
@@ -249,7 +260,7 @@ def daily_forecast():
         "status": "success",
         "model_version": version,
         "count": len(output),
-        "target_date": target_date.max().isoformat(),
+        "target_date": row["date"].max().isoformat(),
         "predictions": output.to_dict("records"),
     }
 
@@ -262,7 +273,9 @@ def train_weekly():
     raw = dataset.load_weekly_dataset()
     prepared = features.build_weekly_features(raw)
     model_frame, columns = features.select_weekly_features(prepared)
-    train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
+    train_frame, val_frame, test_frame = split_data(
+        model_frame, config.TRAIN_SPLIT, time_column="date"
+    )
     if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
         raise ValueError("Not enough rows for the configured train/val/test split")
 
@@ -379,35 +392,35 @@ def weekly_forecast():
     )
     if latest.empty:
         raise ValueError("No valid weekly demand observations available")
-    target_date = latest["date"] + pd.Timedelta(days=7)
-    future = pd.DataFrame(
-        {
-            "ba": latest["ba"].to_numpy(),
-            "date": target_date.to_numpy(),
-            features.WEEKLY_TARGET: np.nan,
-        }
-    )
+    target = latest.assign(date=latest["date"] + pd.Timedelta(days=7))
+    future = target.assign(**{features.WEEKLY_TARGET: np.nan})
     extended = pd.concat(
         [raw[["ba", "date", features.WEEKLY_TARGET]], future], ignore_index=True
     )
     enriched = features.build_weekly_features(extended)
-    row = enriched[enriched["date"].eq(target_date.max())].copy()
+    row = enriched.merge(target, on=["ba", "date"], how="inner")
+    if row.empty:
+        raise ValueError("No weekly forecast rows matched the target dates")
+    validate_inference_features(row, columns, time_column="date")
+
     delta = model.predict(row[columns])
     mean_prediction = np.asarray(delta, dtype=float) + row["lag_1w"].to_numpy(dtype=float)
     output = pd.DataFrame(
         {
             "ba": row["ba"].to_numpy(),
-            "date": target_date.to_numpy(),
+            "date": row["date"].to_numpy(),
             "input_record_id": [
                 f"demand_weekly:{ba}:{date.date().isoformat()}"
-                for ba, date in zip(row["ba"], target_date)
+                for ba, date in zip(row["ba"], row["date"])
             ],
             "predicted_at": pd.Timestamp.now(tz="UTC"),
             "status": "success",
+            "predicted": mean_prediction,
             "predicted_mean_mw": mean_prediction,
             "predicted_total_mwh": mean_prediction * 168.0,
             "model_version": version,
             "actual": None,
+            "abs_error": None,
         }
     )
     storage.write_parquet(output, config.WEEKLY_FORECAST_KEY)
@@ -415,7 +428,7 @@ def weekly_forecast():
         "status": "success",
         "model_version": version,
         "count": len(output),
-        "target_date": target_date.max().isoformat(),
+        "target_date": row["date"].max().isoformat(),
         "predictions": output.to_dict("records"),
     }
 

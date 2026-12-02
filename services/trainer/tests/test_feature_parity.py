@@ -129,3 +129,89 @@ def test_load_dataset_reads_demand_mart_only(monkeypatch):
     assert calls == [config.DEMAND_MART_KEY]
     assert len(frame) == 2
     assert frame["demand_mwh"].tolist() == [100.0, 200.0]
+
+
+class FakeModel:
+    def predict(self, X):
+        return np.zeros(len(X))
+
+
+def daily_frame_for(ba, days, start="2026-01-01"):
+    dates = pd.date_range(start, periods=days, freq="D", tz="UTC")
+    return pd.DataFrame(
+        {
+            "ba": [ba] * days,
+            "date": dates,
+            "demand_daily": np.arange(days, dtype=float) + 100.0,
+        }
+    )
+
+
+def weekly_frame_for(ba, weeks, start="2026-01-05"):
+    dates = pd.date_range(start, periods=weeks, freq="7D", tz="UTC")
+    return pd.DataFrame(
+        {
+            "ba": [ba] * weeks,
+            "date": dates,
+            "demand_weekly": np.arange(weeks, dtype=float) + 500.0,
+        }
+    )
+
+
+def test_daily_forecast_covers_each_ba_with_its_own_target(monkeypatch):
+    raw = pd.concat(
+        [daily_frame_for("A", 45), daily_frame_for("B", 40)], ignore_index=True
+    )
+    captured = {}
+
+    monkeypatch.setattr(dataset, "load_daily_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+    monkeypatch.setattr(
+        jobs.storage, "write_parquet", lambda frame, key: captured.__setitem__(key, frame)
+    )
+
+    result = jobs.daily_forecast()
+    output = captured[config.DAILY_FORECAST_KEY]
+
+    assert result["count"] == 2
+    assert set(output["ba"]) == {"A", "B"}
+    assert set(output["date"]) == {
+        pd.Timestamp("2026-02-15T00:00:00Z"),
+        pd.Timestamp("2026-02-10T00:00:00Z"),
+    }
+    assert output["input_record_id"].str.startswith("demand_daily:").all()
+    assert "abs_error" in output.columns
+    prediction = output.set_index("ba")["predicted"]
+    assert prediction["A"] == pytest.approx(144.0)
+    assert prediction["B"] == pytest.approx(139.0)
+
+
+def test_weekly_forecast_covers_each_ba_and_publishes_expected_schema(monkeypatch):
+    raw = pd.concat(
+        [weekly_frame_for("A", 60), weekly_frame_for("B", 55)], ignore_index=True
+    )
+    captured = {}
+
+    monkeypatch.setattr(dataset, "load_weekly_dataset", lambda: raw)
+    monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
+    monkeypatch.setattr(jobs.mlflow_utils, "champion_version", lambda *a, **k: "v1")
+    monkeypatch.setattr(
+        jobs.storage, "write_parquet", lambda frame, key: captured.__setitem__(key, frame)
+    )
+
+    result = jobs.weekly_forecast()
+    output = captured[config.WEEKLY_FORECAST_KEY]
+
+    assert result["count"] == 2
+    assert set(output["ba"]) == {"A", "B"}
+    assert output["input_record_id"].str.startswith("demand_weekly:").all()
+    for column in ("predicted", "predicted_mean_mw", "predicted_total_mwh", "abs_error"):
+        assert column in output.columns
+    assert output["predicted"].tolist() == pytest.approx(output["predicted_mean_mw"].tolist())
+    assert output["predicted_total_mwh"].tolist() == pytest.approx(
+        (output["predicted_mean_mw"] * 168.0).tolist()
+    )
+    prediction = output.set_index("ba")["predicted"]
+    assert prediction["A"] == pytest.approx(559.0)
+    assert prediction["B"] == pytest.approx(554.0)

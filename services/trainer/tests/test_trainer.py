@@ -56,13 +56,36 @@ def test_select_features_keeps_lag_24h_when_enough_history():
 
 
 def test_split_is_chronological():
-    frame = pd.DataFrame({"value": range(100)})
-    train, val, test = jobs.split_data(frame, (0.7, 0.15, 0.15))
+    frame = pd.DataFrame(
+        {
+            "ts_utc": pd.date_range("2026-01-01", periods=100, freq="h", tz="UTC"),
+            "value": range(100),
+        }
+    )
+    train, val, test = jobs.split_data(frame, (0.7, 0.15, 0.15), "ts_utc")
     assert len(train) == 70
     assert len(val) == 15
     assert len(test) == 15
-    assert train["value"].iloc[-1] < val["value"].iloc[0]
-    assert val["value"].iloc[-1] < test["value"].iloc[0]
+    assert train["ts_utc"].max() < val["ts_utc"].min()
+    assert val["ts_utc"].max() < test["ts_utc"].min()
+
+
+def test_split_data_uses_time_across_bas():
+    stamps = pd.date_range("2026-01-01", periods=100, freq="h", tz="UTC")
+    frame = pd.concat(
+        [
+            pd.DataFrame({"ba": ["A"] * 100, "ts_utc": stamps, "value": range(100)}),
+            pd.DataFrame({"ba": ["B"] * 100, "ts_utc": stamps, "value": range(100, 200)}),
+        ],
+        ignore_index=True,
+    )
+    train, val, test = jobs.split_data(frame, (0.7, 0.15, 0.15), "ts_utc")
+    assert train["ts_utc"].max() < val["ts_utc"].min()
+    assert val["ts_utc"].max() < test["ts_utc"].min()
+    assert set(train["ba"]) == {"A", "B"}
+    assert len(train) == 140
+    assert len(val) == 30
+    assert len(test) == 30
 
 
 def test_metrics_ignore_invalid_values():
