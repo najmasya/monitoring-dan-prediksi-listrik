@@ -205,7 +205,15 @@ def daily_forecast():
         mlflow_utils.champion_version(config.DAILY_MODEL_NAME, config.DAILY_MODEL_ALIAS)
     )
 
-    latest = raw.sort_values(["ba", "date"]).groupby("ba", sort=False).tail(1).copy()
+    latest = (
+        raw.dropna(subset=[features.DAILY_TARGET])
+        .sort_values(["ba", "date"])
+        .groupby("ba", sort=False)
+        .tail(1)[["ba", "date"]]
+        .copy()
+    )
+    if latest.empty:
+        raise ValueError("No valid daily demand observations available")
     target_date = latest["date"] + pd.Timedelta(days=1)
     future = pd.DataFrame(
         {
@@ -362,7 +370,15 @@ def weekly_forecast():
         mlflow_utils.champion_version(config.WEEKLY_MODEL_NAME, config.WEEKLY_MODEL_ALIAS)
     )
 
-    latest = raw.sort_values(["ba", "date"]).groupby("ba", sort=False).tail(1).copy()
+    latest = (
+        raw.dropna(subset=[features.WEEKLY_TARGET])
+        .sort_values(["ba", "date"])
+        .groupby("ba", sort=False)
+        .tail(1)[["ba", "date"]]
+        .copy()
+    )
+    if latest.empty:
+        raise ValueError("No valid weekly demand observations available")
     target_date = latest["date"] + pd.Timedelta(days=7)
     future = pd.DataFrame(
         {
