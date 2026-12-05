@@ -15,28 +15,43 @@ BASE_FEATURES = [
 OPTIONAL_FEATURES = ["lag_24h", "lag_168h"]
 
 
-def build_features(frame):
-    data = frame.copy()
+def _complete_hourly_grid(frame):
+    data = frame.reset_index(drop=True).copy()
     data["ts_utc"] = pd.to_datetime(data["ts_utc"], utc=True)
-    data = data.sort_values(["ba", "ts_utc"]).reset_index(drop=True)
+    data = data.drop_duplicates(["ba", "ts_utc"]).sort_values(["ba", "ts_utc"])
+    if data.empty:
+        return data.reset_index(drop=True)
+    pieces = []
+    for ba, group in data.groupby("ba", sort=False):
+        group = group.set_index("ts_utc")
+        full_index = pd.date_range(
+            group.index.min(), group.index.max(), freq="1h", tz="UTC"
+        )
+        group = group.reindex(full_index)
+        group["ba"] = ba
+        group.index.name = "ts_utc"
+        pieces.append(group.reset_index())
+    return pd.concat(pieces, ignore_index=True)
+
+
+def build_features(frame):
+    data = _complete_hourly_grid(frame)
     grouped = data.groupby("ba", sort=False)["demand_mwh"]
 
-    if "hour_of_day" not in data.columns:
-        data["hour_of_day"] = data["ts_utc"].dt.hour
-    if "day_of_week" not in data.columns:
-        data["day_of_week"] = data["ts_utc"].dt.dayofweek
-    if "is_weekend" not in data.columns:
-        data["is_weekend"] = data["ts_utc"].dt.dayofweek.isin([5, 6]).astype(int)
-    if "month" not in data.columns:
-        data["month"] = data["ts_utc"].dt.month
-    if "lag_1h" not in data.columns:
-        data["lag_1h"] = grouped.shift(1)
-    if "lag_2h" not in data.columns:
-        data["lag_2h"] = grouped.shift(2)
-    if "rolling_mean_24h" not in data.columns:
-        data["rolling_mean_24h"] = grouped.transform(lambda s: s.shift(1).rolling(24, min_periods=1).mean())
-    if "rolling_std_24h" not in data.columns:
-        data["rolling_std_24h"] = grouped.transform(lambda s: s.shift(1).rolling(24, min_periods=2).std())
+    data["hour_of_day"] = data["ts_utc"].dt.hour
+    data["day_of_week"] = data["ts_utc"].dt.dayofweek
+    data["is_weekend"] = data["ts_utc"].dt.dayofweek.isin([5, 6]).astype(int)
+    data["month"] = data["ts_utc"].dt.month
+    data["lag_1h"] = grouped.shift(1)
+    data["lag_2h"] = grouped.shift(2)
+    data["lag_24h"] = grouped.shift(24)
+    data["lag_168h"] = grouped.shift(168)
+    data["rolling_mean_24h"] = grouped.transform(
+        lambda s: s.shift(1).rolling(24, min_periods=1).mean()
+    )
+    data["rolling_std_24h"] = grouped.transform(
+        lambda s: s.shift(1).rolling(24, min_periods=2).std()
+    )
     return data
 
 
@@ -57,7 +72,6 @@ DAILY_BASE_FEATURES = [
     "month_cos",
     "doy_sin",
     "doy_cos",
-    "trend",
     "lag_1d",
     "lag_7d",
     "lag_14d",
@@ -74,15 +88,16 @@ def build_daily_features(frame):
     data = data.sort_values(["ba", "date"]).reset_index(drop=True)
     grouped = data.groupby("ba", sort=False)["demand_daily"]
     for lag in (1, 7, 14, 30):
-        column = f"lag_{lag}d"
-        if column not in data.columns:
-            data[column] = grouped.shift(lag)
-    if "rolling_mean_7d" not in data.columns:
-        data["rolling_mean_7d"] = grouped.transform(lambda s: s.shift(1).rolling(7, min_periods=1).mean())
-    if "rolling_mean_30d" not in data.columns:
-        data["rolling_mean_30d"] = grouped.transform(lambda s: s.shift(1).rolling(30, min_periods=1).mean())
-    if "rolling_std_7d" not in data.columns:
-        data["rolling_std_7d"] = grouped.transform(lambda s: s.shift(1).rolling(7, min_periods=2).std())
+        data[f"lag_{lag}d"] = grouped.shift(lag)
+    data["rolling_mean_7d"] = grouped.transform(
+        lambda s: s.shift(1).rolling(7, min_periods=1).mean()
+    )
+    data["rolling_mean_30d"] = grouped.transform(
+        lambda s: s.shift(1).rolling(30, min_periods=1).mean()
+    )
+    data["rolling_std_7d"] = grouped.transform(
+        lambda s: s.shift(1).rolling(7, min_periods=2).std()
+    )
     dow = data["date"].dt.dayofweek
     month = data["date"].dt.month
     doy = data["date"].dt.dayofyear
@@ -92,7 +107,6 @@ def build_daily_features(frame):
     data["month_cos"] = np.cos(2 * np.pi * month / 12)
     data["doy_sin"] = np.sin(2 * np.pi * doy / 365.25)
     data["doy_cos"] = np.cos(2 * np.pi * doy / 365.25)
-    data["trend"] = (data["date"] - data["date"].min()).dt.days.astype(int)
     return data
 
 
@@ -108,7 +122,6 @@ WEEKLY_BASE_FEATURES = [
     "woy_cos",
     "month_sin",
     "month_cos",
-    "trend",
     "lag_1w",
     "lag_4w",
     "lag_52w",
@@ -124,22 +137,22 @@ def build_weekly_features(frame):
     data = data.sort_values(["ba", "date"]).reset_index(drop=True)
     grouped = data.groupby("ba", sort=False)["demand_weekly"]
     for lag in (1, 4, 52):
-        column = f"lag_{lag}w"
-        if column not in data.columns:
-            data[column] = grouped.shift(lag)
-    if "rolling_mean_4w" not in data.columns:
-        data["rolling_mean_4w"] = grouped.transform(lambda s: s.shift(1).rolling(4, min_periods=1).mean())
-    if "rolling_mean_12w" not in data.columns:
-        data["rolling_mean_12w"] = grouped.transform(lambda s: s.shift(1).rolling(12, min_periods=1).mean())
-    if "rolling_std_4w" not in data.columns:
-        data["rolling_std_4w"] = grouped.transform(lambda s: s.shift(1).rolling(4, min_periods=2).std())
+        data[f"lag_{lag}w"] = grouped.shift(lag)
+    data["rolling_mean_4w"] = grouped.transform(
+        lambda s: s.shift(1).rolling(4, min_periods=1).mean()
+    )
+    data["rolling_mean_12w"] = grouped.transform(
+        lambda s: s.shift(1).rolling(12, min_periods=1).mean()
+    )
+    data["rolling_std_4w"] = grouped.transform(
+        lambda s: s.shift(1).rolling(4, min_periods=2).std()
+    )
     woy = data["date"].dt.isocalendar().week.astype(int)
     month = data["date"].dt.month
     data["woy_sin"] = np.sin(2 * np.pi * woy / 52)
     data["woy_cos"] = np.cos(2 * np.pi * woy / 52)
     data["month_sin"] = np.sin(2 * np.pi * month / 12)
     data["month_cos"] = np.cos(2 * np.pi * month / 12)
-    data["trend"] = (data["date"] - data["date"].min()).dt.days.astype(int)
     return data
 
 

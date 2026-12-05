@@ -27,9 +27,9 @@ Berdasarkan kesepakatan arsitektur dan ketersediaan data di repositori:
 
 ### 2.2 Dataset Demand (Kebutuhan Listrik)
 * **Kolom Sumber:** `total_load_mw`
-* **Definisi:** Total daya listrik aktual yang dikonsumsi oleh jaringan/sistem pada jam observasi.
+* **Definisi:** Estimasi total daya listrik yang dikonsumsi oleh jaringan/sistem pada jam observasi, bukan hasil pengukuran meter aktual. Endpoint Electricity Maps `total-load/past-range` mengembalikan `isEstimated`, `estimationMethod`, dan `source`; pada dataset ini seluruh baris historis memiliki `isEstimated = true` dengan `estimationMethod = GENERAL_PURPOSE_ZONE_MODEL`.
 * **Tipe Data:** `Float` (Megawatts).
-* **Peran Downstream:** Target variabel utama (*ground truth / label*) untuk model peramalan (*forecasting*) yang dilatih oleh Laptop 3 (Node C) dan diprediksi secara real-time oleh Laptop 4 (Node D).
+* **Peran Downstream:** Target variabel utama (label) untuk model peramalan (*forecasting*) yang dilatih oleh Laptop 3 (Node C) dan diprediksi secara real-time oleh Laptop 4 (Node D). Metrik akurasi model dihitung terhadap nilai estimasi ini, bukan terhadap beban aktual yang diukur.
 
 ### 2.3 Dataset Net Generation (Total Pembangkitan)
 * **Definisi:** Ringkasan total daya listrik yang dibangkitkan dari seluruh sumber aktif.
@@ -86,7 +86,7 @@ Tabel berikut mendefinisikan seluruh kolom yang terdapat pada file `data/sample_
 |---|---|---|---|---|---|
 | `datetime` | `String` (ISO 8601) | - | Tidak | All (`event_time`) | Waktu observasi jaringan (UTC). |
 | `zone` | `String` | - | Tidak | All (`partition_key`) | Kode wilayah (`ID`). |
-| `total_load_mw` | `Float` | MW | Ya | `demand` | Total beban kebutuhan listrik aktual. |
+| `total_load_mw` | `Float` | MW | Ya | `demand` | Estimasi total beban kebutuhan listrik (Electricity Maps, `isEstimated=true`). |
 | `coal` | `Float` | MW | Ya | `fuel_generation`, `generation` | Pembangkit listrik tenaga uap / batubara. |
 | `gas` | `Float` | MW | Ya | `fuel_generation`, `generation` | Pembangkit listrik tenaga gas. |
 | `solar` | `Float` | MW | Ya | `fuel_generation`, `generation` | Pembangkit listrik tenaga surya. |
@@ -114,12 +114,42 @@ Sebagai acuan kolaborasi 4 laptop:
    * Seluruh nilai numerik masih murni dalam satuan **MW** (konversi ke agregasi harian/MWh dilakukan pada transformasi Silver/Gold).
 
 2. **Untuk Laptop 3 (Node C - Machine Learning Trainer):**
-   * Fitur target (*Y*): `total_load_mw` dari topic/tabel `demand`.
+   * Fitur target (*Y*): `total_load_mw` dari topic/tabel `demand` (nilai estimasi Electricity Maps).
    * Fitur input (*X*): Komposisi bauran pembangkitan (`solar`, `hydro`, `gas`, `coal`, dll.) serta lag waktu berbasis `datetime`.
+   * Evaluasi weekly memakai rolling-origin: 4 fold × 16 minggu pada 85% pre-test, model final di-refit pada seluruh pre-test, lalu diuji sekali pada 15% test holdout. Jumlah fold otomatis dikurangi jika data pendek.
+   * Perbandingan dengan champion hanya memakai fold validasi yang seluruhnya jatuh setelah `train_end` champion. Jika tidak ada fold seperti itu, perbandingan memakai seluruh fold dan ditandai `champion_val_overlap_risk=true`.
 
 3. **Untuk Laptop 4 (Node D - Serving & Inference API):**
    * Consumer di Laptop 1 akan menembak `POST http://${NODE_D_TS_IP}:8000/predict` setiap kali event `demand` yang valid diterima.
    * Format payload request menggunakan `event_id` unik: `{topic}:{zone}:{event_time_utc}`.
+
+---
+
+## 5. Provenance & Limitasi Data Target
+
+- Seluruh baris `total_load/past-range` yang dipakai sebagai target training adalah **estimasi** (`isEstimated = true`, `estimationMethod = GENERAL_PURPOSE_ZONE_MODEL`), bukan pengukuran beban aktual.
+- Flag provenance tersebut belum dibawa melewati pipeline Bronze/Silver/Gold; skema demand saat ini hanya membawa nilai target. Karena itu provenance dicatat di dokumentasi dan ditandai di MLflow run/model version (`target_is_estimated`, `target_source`, `target_estimation_method`).
+- Metrik MAE/RMSE/MAPE model adalah akurasi terhadap estimasi Electricity Maps. Angka tersebut tidak boleh diklaim sebagai akurasi terhadap beban listrik terukur.
+- Jika pipeline nanti meneruskan `isEstimated`, tag MLflow sebaiknya dihitung dari data, bukan dari konstanta kode.
+
+---
+
+## 6. Backtest Lokal Weekly (6 Desember 2026)
+
+Backtest memakai `data/batch_raw.json`: 262 minggu mentah, 208 minggu setelah fitur lag, split
+145/31/32 minggu, dan 4 fold rolling-origin (16 minggu validasi per fold). Angka adalah MAE dalam MW
+terhadap target estimasi, bukan beban aktual.
+
+| Model | Single val MAE | Rolling val MAE | Single test MAE | Rolling test MAE |
+|---|---:|---:|---:|---:|
+| HistGradientBoosting | 587,41 | 753,86 | 1191,81 | 1307,20 |
+| RandomForest | 691,84 | 845,90 | 1273,61 | 1251,32 |
+| GradientBoosting | **520,37** | **705,01** | **1113,19** | **1156,49** |
+| Baseline persistence | 1005,56 | 1005,56 | - | - |
+
+GradientBoosting tetap peringkat pertama pada single split maupun rolling-origin, sehingga keputusan
+seleksi tidak berubah. MAE test jauh lebih tinggi dari MAE validasi; ini menunjukkan distribusi test
+berbeda dan angka test tidak boleh diklaim sebagai akurasi beban aktual.
 
 ---
 
