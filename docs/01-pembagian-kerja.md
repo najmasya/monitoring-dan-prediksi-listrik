@@ -25,13 +25,24 @@ Pembagian ini permisalan; ID fitur (F-xx) mengacu pada diagram arsitektur.
 - Deliverable: 5 DAG, DQ report, bukti backfill, lineage ke `meta.lineage`.
 
 ## Laptop 3 - Node C: Train
-- Feature + training (scikit-learn): naive, seasonal naive, RF, HistGB; split kronologis 70/15/15,
-  fixed seed (**F-11**).
-- MLflow: tracking + registry; log dataset version, git commit; alias `champion`.
+- Feature + training (scikit-learn): RandomForest, HistGradientBoosting, GradientBoosting; split kronologis
+  70/15/15, fixed seed (**F-11**). Khusus weekly: rolling-origin 4 fold × 16 minggu pada seluruh pre-test
+  (85%), model final di-refit pada pre-test dan diuji sekali pada 15% test holdout; jumlah fold otomatis
+  dikurangi jika data pendek.
+- MLflow: tracking + registry; log dataset version, git commit; alias per horizon
+  (`champion_hourly`, `champion_daily`, `champion_weekly`) dengan seleksi otomatis berbasis `val_mae`;
+  `test_mae` hanya dilaporkan, sedangkan guardrail yang tersisa adalah persistence baseline, minimum
+  improvement, dan ukuran model.
+- Perbandingan champion weekly memakai fold yang seluruhnya setelah `train_end` champion; jika tidak ada,
+  dipakai seluruh fold dengan flag `champion_val_overlap_risk=true`.
+- Promosi fail-closed: jika champion gagal dimuat, training dihentikan. Kandidat gagal dicatat sebagai
+  run `failed` dan tidak diikutkan seleksi.
+- Target training adalah estimasi Electricity Maps (`isEstimated=true`), bukan beban aktual; provenance
+  ditandai di MLflow run/model version.
 - Batch inference + evaluasi (actual vs predicted) -> mart `forecast_accuracy`.
 - Dipicu Airflow via `trainer` (`POST /train`, `POST /batch-inference`).
 - Beban: CPU tinggi saat training. Laptop dengan CPU terbaik.
-- Deliverable: eksperimen MLflow, model champion, laporan akurasi vs baseline.
+- Deliverable: eksperimen MLflow, model champion, laporan akurasi vs baseline (terhadap target estimasi).
 
 ## Laptop 4 - Node D: Serve
 - Postgres serving: `stream.fact_prediction`, gold marts, catalog & lineage.
@@ -45,5 +56,6 @@ Pembagian ini permisalan; ID fitur (F-xx) mengacu pada diagram arsitektur.
 ## Kontrak antar tim (sepakati lebih dulu)
 - Skema event Kafka + nama kolom Bronze/Silver/Gold.
 - Skema `fact_prediction` dan request/response `POST /predict`.
-- Nama model MLflow (`demand_forecaster`) + alias `champion`.
+- Nama model MLflow (`demand_hourly_forecaster`, `demand_daily_forecaster`, `demand_weekly_forecaster`)
+  + alias `champion_hourly`, `champion_daily`, `champion_weekly`.
 - Format request job runner: `POST /run` dan `POST /train` dengan header `X-Token: $JOB_RUNNER_TOKEN`.

@@ -72,7 +72,6 @@ DAILY_BASE_FEATURES = [
     "month_cos",
     "doy_sin",
     "doy_cos",
-    "trend",
     "lag_1d",
     "lag_7d",
     "lag_14d",
@@ -108,7 +107,6 @@ def build_daily_features(frame):
     data["month_cos"] = np.cos(2 * np.pi * month / 12)
     data["doy_sin"] = np.sin(2 * np.pi * doy / 365.25)
     data["doy_cos"] = np.cos(2 * np.pi * doy / 365.25)
-    data["trend"] = (data["date"] - data["date"].min()).dt.days.astype(int)
     return data
 
 
@@ -124,7 +122,6 @@ WEEKLY_BASE_FEATURES = [
     "woy_cos",
     "month_sin",
     "month_cos",
-    "trend",
     "lag_1w",
     "lag_4w",
     "lag_52w",
@@ -156,7 +153,6 @@ def build_weekly_features(frame):
     data["woy_cos"] = np.cos(2 * np.pi * woy / 52)
     data["month_sin"] = np.sin(2 * np.pi * month / 12)
     data["month_cos"] = np.cos(2 * np.pi * month / 12)
-    data["trend"] = (data["date"] - data["date"].min()).dt.days.astype(int)
     return data
 
 

@@ -52,7 +52,7 @@ def test_daily_features_lags_and_selection():
     assert prepared.loc[7, "lag_7d"] == prepared.loc[0, "demand_daily"]
     model_frame, columns = features.select_daily_features(prepared)
     assert "lag_1d" in columns
-    assert "trend" in columns
+    assert "trend" not in columns
     assert len(model_frame) > 0
 
 

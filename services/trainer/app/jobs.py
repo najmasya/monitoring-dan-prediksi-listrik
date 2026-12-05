@@ -1,5 +1,9 @@
+import pickle
+import time
+
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import TimeSeriesSplit
 
 from . import config, dataset, features, metrics, mlflow_utils, models, storage
 
@@ -21,8 +25,844 @@ def split_data(frame, ratios, time_column="ts_utc"):
     )
 
 
+def resolve_fold_count(sample_count, requested, valid_length, min_train):
+    if valid_length <= 0:
+        raise ValueError("Validation length must be positive")
+    if sample_count < min_train + valid_length:
+        return 0
+    max_folds = (sample_count - min_train) // valid_length
+    return max(0, min(requested, max_folds))
+
+
+def _fold_payload(number, train_frame, valid_frame, time_column):
+    return {
+        "fold": number,
+        "train": train_frame,
+        "valid": valid_frame,
+        "train_start": train_frame[time_column].min(),
+        "train_end": train_frame[time_column].max(),
+        "valid_start": valid_frame[time_column].min(),
+        "valid_end": valid_frame[time_column].max(),
+    }
+
+
+def rolling_origin_folds(
+    frame, time_column, requested_folds, valid_length, min_train
+):
+    timestamps = pd.Index(frame[time_column].drop_duplicates().sort_values())
+    usable_folds = resolve_fold_count(
+        len(timestamps), requested_folds, valid_length, min_train
+    )
+    if usable_folds < 1:
+        return []
+    if usable_folds == 1:
+        split_index = len(timestamps) - valid_length
+        return [
+            _fold_payload(
+                1,
+                frame[frame[time_column].isin(timestamps[:split_index])],
+                frame[frame[time_column].isin(timestamps[split_index:])],
+                time_column,
+            )
+        ]
+    splitter = TimeSeriesSplit(n_splits=usable_folds, test_size=valid_length)
+    folds = []
+    for number, (train_index, valid_index) in enumerate(
+        splitter.split(timestamps), start=1
+    ):
+        train_times = timestamps[train_index]
+        valid_times = timestamps[valid_index]
+        folds.append(
+            _fold_payload(
+                number,
+                frame[frame[time_column].isin(train_times)],
+                frame[frame[time_column].isin(valid_times)],
+                time_column,
+            )
+        )
+    return folds
+
+
+def horizon_settings(horizon):
+    if horizon == "hourly":
+        return {
+            "horizon": horizon,
+            "target": features.TARGET,
+            "lag": "lag_1h",
+            "time_column": "ts_utc",
+            "loader": dataset.load_dataset,
+            "prepare": features.build_features,
+            "select": features.select_features,
+            "baseline_lag": "lag_24h",
+            "persistence_lag": "lag_1h",
+            "model_name": config.HOURLY_MODEL_NAME,
+            "alias": config.HOURLY_MODEL_ALIAS,
+            "experiment": config.HOURLY_EXPERIMENT,
+            "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
+            "builders": {
+                "histgb": models.build_hourly_model,
+                "random_forest": models.build_random_forest,
+                "gradient_boosting": models.build_gradient_boosting,
+            },
+        }
+    if horizon == "daily":
+        return {
+            "horizon": horizon,
+            "target": features.DAILY_TARGET,
+            "lag": "lag_1d",
+            "time_column": "date",
+            "loader": dataset.load_daily_dataset,
+            "prepare": features.build_daily_features,
+            "select": features.select_daily_features,
+            "baseline_lag": "lag_7d",
+            "persistence_lag": "lag_1d",
+            "model_name": config.DAILY_MODEL_NAME,
+            "alias": config.DAILY_MODEL_ALIAS,
+            "experiment": config.DAILY_EXPERIMENT,
+            "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
+            "builders": {
+                "histgb": models.build_daily_model,
+                "random_forest": models.build_random_forest,
+                "gradient_boosting": models.build_gradient_boosting,
+            },
+        }
+    if horizon == "weekly":
+        return {
+            "horizon": horizon,
+            "target": features.WEEKLY_TARGET,
+            "lag": "lag_1w",
+            "time_column": "date",
+            "loader": dataset.load_weekly_dataset,
+            "prepare": features.build_weekly_features,
+            "select": features.select_weekly_features,
+            "baseline_lag": "lag_52w",
+            "persistence_lag": "lag_1w",
+            "model_name": config.WEEKLY_MODEL_NAME,
+            "alias": config.WEEKLY_MODEL_ALIAS,
+            "experiment": config.WEEKLY_EXPERIMENT,
+            "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
+            "builders": {
+                "histgb": models.build_weekly_model,
+                "random_forest": models.build_random_forest,
+                "gradient_boosting": models.build_weekly_gradient_boosting,
+            },
+        }
+    raise ValueError(f"Unknown horizon: {horizon}")
+
+
+def candidate_specs(horizon):
+    settings = horizon_settings(horizon)
+    return [
+        {
+            "name": "histgb_diff",
+            "algorithm": "histgb",
+            "factory": settings["builders"]["histgb"],
+        },
+        {
+            "name": "random_forest_diff",
+            "algorithm": "random_forest",
+            "factory": settings["builders"]["random_forest"],
+        },
+        {
+            "name": "gradient_boosting_diff",
+            "algorithm": "gradient_boosting",
+            "factory": settings["builders"]["gradient_boosting"],
+        },
+    ]
+
+
+def load_horizon_data(horizon):
+    settings = horizon_settings(horizon)
+    raw = settings["loader"]()
+    prepared = settings["prepare"](raw)
+    model_frame, columns = settings["select"](prepared)
+    train_frame, val_frame, test_frame = split_data(
+        model_frame, config.TRAIN_SPLIT, settings["time_column"]
+    )
+    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
+        raise ValueError("Not enough rows for the configured train/val/test split")
+
+    rolling_origin = horizon == "weekly"
+    if rolling_origin:
+        pre_test = pd.concat([train_frame, val_frame], ignore_index=True)
+        folds = rolling_origin_folds(
+            pre_test,
+            settings["time_column"],
+            config.WEEKLY_CV_FOLDS,
+            config.WEEKLY_CV_VALID_WEEKS,
+            config.WEEKLY_CV_MIN_TRAIN_WEEKS,
+        )
+        if folds:
+            evaluation = "rolling_origin"
+        else:
+            evaluation = "single_split_fallback"
+            folds = [
+                _fold_payload(
+                    1, train_frame, val_frame, settings["time_column"]
+                )
+            ]
+        final_train = pre_test
+    else:
+        evaluation = "single_split"
+        folds = [_fold_payload(1, train_frame, val_frame, settings["time_column"])]
+        final_train = train_frame
+
+    return {
+        "settings": settings,
+        "raw": raw,
+        "model_frame": model_frame,
+        "columns": columns,
+        "train": train_frame,
+        "val": val_frame,
+        "test": test_frame,
+        "folds": folds,
+        "final_train": final_train,
+        "rolling_origin": rolling_origin,
+        "evaluation": evaluation,
+        "cv_folds_requested": config.WEEKLY_CV_FOLDS if rolling_origin else None,
+        "cv_folds_used": len(folds) if rolling_origin else None,
+    }
+
+
+def delta_target(frame, settings):
+    values = frame[settings["target"]].to_numpy(dtype=float)
+    return values - frame[settings["lag"]].to_numpy(dtype=float)
+
+
+def inverse_prediction(frame, prediction, settings):
+    return np.asarray(prediction, dtype=float) + frame[settings["lag"]].to_numpy(dtype=float)
+
+
+def evaluate_frame(model, frame, settings, columns):
+    target = frame[settings["target"]]
+    prediction = inverse_prediction(frame, model.predict(frame[columns]), settings)
+    return {
+        "model": metrics.compute_metrics(target, prediction),
+        "baseline": metrics.compute_metrics(
+            target, models.seasonal_naive_predict(frame, settings["baseline_lag"])
+        ),
+        "persistence": metrics.compute_metrics(
+            target, models.seasonal_naive_predict(frame, settings["persistence_lag"])
+        ),
+    }
+
+
+def average_metric_block(blocks):
+    averaged = {"n": sum(block["n"] for block in blocks)}
+    for key in ("mae", "rmse", "mape", "smape"):
+        values = [block[key] for block in blocks if block.get(key) is not None]
+        averaged[key] = float(np.mean(values)) if values else None
+    return averaged
+
+
+def combine_evaluations(fold_evaluations, test_evaluation, n_train):
+    val_model = average_metric_block([row["model"] for row in fold_evaluations])
+    val_baseline = average_metric_block(
+        [row["baseline"] for row in fold_evaluations]
+    )
+    val_persistence = average_metric_block(
+        [row["persistence"] for row in fold_evaluations]
+    )
+    test_model = test_evaluation["model"]
+    test_baseline = test_evaluation["baseline"]
+    test_persistence = test_evaluation["persistence"]
+
+    combined = {
+        "mae": test_model["mae"],
+        "rmse": test_model["rmse"],
+        "mape": test_model["mape"],
+        "smape": test_model["smape"],
+        "n_train": n_train,
+        "n_val": val_model["n"],
+        "n_test": test_model["n"],
+    }
+    for prefix, values in (
+        ("baseline", test_baseline),
+        ("persistence", test_persistence),
+        ("val_baseline", val_baseline),
+        ("val_persistence", val_persistence),
+        ("val", val_model),
+        ("test", test_model),
+    ):
+        for key, value in values.items():
+            if key != "n" and value is not None:
+                combined[f"{prefix}_{key}"] = value
+    return combined
+
+
+def evaluate_candidate_model(model, data):
+    settings = data["settings"]
+    columns = data["columns"]
+    folds = data.get("folds") or [
+        _fold_payload(1, data["train"], data["val"], settings["time_column"])
+    ]
+    fold_evaluations = [
+        evaluate_frame(model, fold["valid"], settings, columns) for fold in folds
+    ]
+    test_evaluation = evaluate_frame(model, data["test"], settings, columns)
+    n_train = len(data.get("final_train", data["train"]))
+    return combine_evaluations(fold_evaluations, test_evaluation, n_train)
+
+
+def fold_metric_rows(data, fold_evaluations):
+    rows = []
+    for fold, evaluation in zip(data.get("folds", []), fold_evaluations):
+        row = {
+            "fold": fold["fold"],
+            "train_start": fold["train_start"].isoformat(),
+            "train_end": fold["train_end"].isoformat(),
+            "valid_start": fold["valid_start"].isoformat(),
+            "valid_end": fold["valid_end"].isoformat(),
+            "n": evaluation["model"]["n"],
+        }
+        for prefix, block in (
+            ("", evaluation["model"]),
+            ("baseline_", evaluation["baseline"]),
+            ("persistence_", evaluation["persistence"]),
+        ):
+            for key in ("mae", "rmse", "mape", "smape"):
+                if block.get(key) is not None:
+                    row[f"{prefix}{key}"] = block[key]
+        rows.append(row)
+    return rows
+
+
+def candidate_run_result(
+    horizon,
+    spec,
+    model,
+    data,
+    fit_seconds,
+    model_bytes,
+    evaluation=None,
+    fold_evaluations=None,
+):
+    settings = data["settings"]
+    columns = data["columns"]
+    combined = (
+        evaluation
+        if evaluation is not None
+        else evaluate_candidate_model(model, data)
+    )
+    combined["model_bytes"] = model_bytes
+    combined["fit_seconds"] = round(float(fit_seconds), 3)
+    importance = getattr(model, "feature_importances_", None)
+    feature_importance = (
+        pd.DataFrame({"feature": columns, "importance": importance})
+        if importance is not None
+        else None
+    )
+    params = {
+        "model": type(model).__name__,
+        "algorithm": spec["algorithm"],
+        "target_mode": "diff",
+        "baseline_lag": settings["lag"],
+        "n_features": len(columns),
+        "random_state": config.TRAIN_SEED,
+    }
+    if hasattr(model, "n_estimators"):
+        params["n_estimators"] = model.n_estimators
+    if hasattr(model, "max_iter"):
+        params["max_iter"] = model.max_iter
+
+    folds = data.get("folds") or [
+        _fold_payload(1, data["train"], data["val"], settings["time_column"])
+    ]
+    final_train = data.get("final_train", data["train"])
+    val_start = min(fold["valid_start"] for fold in folds)
+    val_end = max(fold["valid_end"] for fold in folds)
+    tags = {
+        "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
+        "row_count": str(len(data["model_frame"])),
+        "feature_list": ",".join(columns),
+        "seed": str(config.TRAIN_SEED),
+        "git_commit": config.GIT_COMMIT,
+        "freq": horizon,
+        "candidate": spec["name"],
+        "algorithm": spec["algorithm"],
+        "target_mode": "diff",
+        "model_bytes": str(model_bytes),
+        "train_start": final_train[settings["time_column"]].min().isoformat(),
+        "train_end": final_train[settings["time_column"]].max().isoformat(),
+        "val_start": val_start.isoformat(),
+        "val_end": val_end.isoformat(),
+        "test_start": data["test"][settings["time_column"]].min().isoformat(),
+        "test_end": data["test"][settings["time_column"]].max().isoformat(),
+        "train_rows": str(len(final_train)),
+        "val_rows": str(sum(len(fold["valid"]) for fold in folds)),
+        "test_rows": str(len(data["test"])),
+        "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
+        "evaluation": data.get("evaluation", "single_split"),
+        "target_source": dataset.TARGET_PROVENANCE["source"],
+        "target_is_estimated": str(
+            dataset.TARGET_PROVENANCE["is_estimated"]
+        ).lower(),
+        "target_estimation_method": dataset.TARGET_PROVENANCE[
+            "estimation_method"
+        ],
+    }
+    if data.get("cv_folds_requested") is not None:
+        tags["cv_folds_requested"] = str(data["cv_folds_requested"])
+    if data.get("cv_folds_used") is not None:
+        tags["cv_folds_used"] = str(data["cv_folds_used"])
+
+    result = {
+        "run_name": f"{horizon}_{spec['name']}",
+        "params": params,
+        "metrics": combined,
+        "tags": tags,
+        "model": model,
+        "feature_importance": feature_importance,
+    }
+    if fold_evaluations is not None:
+        result["fold_metrics"] = fold_metric_rows(data, fold_evaluations)
+    return result
+
+
+def parse_timestamp(value):
+    timestamp = pd.Timestamp(value)
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.tz_localize("UTC")
+    return timestamp
+
+
+def champion_train_end(tags):
+    explicit = tags.get("train_end")
+    if explicit:
+        return parse_timestamp(explicit), "tag"
+    val_end = tags.get("val_end")
+    val_start = tags.get("val_start")
+    if (tags.get("evaluation") == "rolling_origin" or tags.get("cv_folds_used")):
+        if val_end:
+            return parse_timestamp(val_end), "inferred_val_end"
+    if val_start:
+        return parse_timestamp(val_start), "inferred_val_start"
+    return None, "unknown"
+
+
+def evaluate_champion(data):
+    settings = data["settings"]
+    metadata = mlflow_utils.champion_metadata(
+        settings["model_name"], settings["alias"]
+    )
+    if metadata is None:
+        return None
+    try:
+        columns = data["columns"]
+        model = mlflow_utils.load_champion(settings["model_name"], settings["alias"])
+        folds = data.get("folds") or [
+            _fold_payload(1, data["train"], data["val"], settings["time_column"])
+        ]
+        fold_evaluations = [
+            evaluate_frame(model, fold["valid"], settings, columns) for fold in folds
+        ]
+        test_evaluation = evaluate_frame(
+            model, data["test"], settings, columns
+        )
+        combined = combine_evaluations(
+            fold_evaluations, test_evaluation, len(data.get("final_train", data["train"]))
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            "Failed to evaluate the current champion; refusing to promote "
+            "without a champion comparison"
+        ) from exc
+    train_end, train_end_source = champion_train_end(metadata["tags"])
+    return {
+        "name": "current_champion",
+        "algorithm": metadata["tags"].get("algorithm", "unknown"),
+        "version": metadata["version"],
+        "run_id": metadata["run_id"],
+        "tags": metadata["tags"],
+        "metrics": combined,
+        "val_mae": combined["val_mae"],
+        "test_mae": combined["test_mae"],
+        "train_end": train_end.isoformat() if train_end is not None else None,
+        "train_end_source": train_end_source,
+        "fold_metrics": fold_metric_rows(data, fold_evaluations),
+    }
+
+
+def comparison_folds(candidate, champion):
+    if (
+        champion is None
+        or not champion.get("fold_metrics")
+        or not candidate.get("fold_metrics")
+    ):
+        return None, False
+    candidate_folds = {
+        row["fold"]: row for row in candidate.get("fold_metrics") or []
+    }
+    champion_folds = {
+        row["fold"]: row for row in champion.get("fold_metrics") or []
+    }
+    common = sorted(set(candidate_folds) & set(champion_folds))
+    if not common:
+        return [], False
+
+    cutoff = champion.get("train_end")
+    if cutoff is not None:
+        cutoff_timestamp = parse_timestamp(cutoff)
+        selected = [
+            number
+            for number in common
+            if parse_timestamp(candidate_folds[number]["valid_start"])
+            > cutoff_timestamp
+        ]
+        if selected:
+            return selected, False
+    return common, True
+
+
+def fold_mae(candidate, fold_numbers):
+    rows = {
+        row["fold"]: row for row in candidate.get("fold_metrics") or []
+    }
+    values = [rows[number]["mae"] for number in fold_numbers if rows.get(number)]
+    return float(np.mean(values)) if values else None
+
+
+def select_candidate(horizon, candidates, champion):
+    settings = horizon_settings(horizon)
+    eligible = []
+    for candidate in candidates:
+        reasons = []
+        if candidate.get("status") != "ok":
+            candidate["promotion_eligible"] = False
+            candidate["promotion_reasons"] = [
+                candidate.get("error") or "candidate did not finish successfully"
+            ]
+            continue
+        if candidate["model_bytes"] > config.PROMOTION_MAX_MODEL_BYTES:
+            reasons.append(
+                f"model size {candidate['model_bytes']} exceeds limit "
+                f"{config.PROMOTION_MAX_MODEL_BYTES}"
+            )
+        baseline_mae = candidate["metrics"].get("val_persistence_mae")
+        if baseline_mae is not None and candidate["val_mae"] > baseline_mae * (
+            1 - settings["min_improvement"]
+        ):
+            reasons.append("candidate does not beat persistence baseline")
+        if champion is not None:
+            selected_folds, overlap_risk = comparison_folds(candidate, champion)
+            comparison_candidate_mae = candidate["val_mae"]
+            comparison_champion_mae = champion["val_mae"]
+            if selected_folds:
+                selected_candidate_mae = fold_mae(candidate, selected_folds)
+                selected_champion_mae = fold_mae(champion, selected_folds)
+                if (
+                    selected_candidate_mae is not None
+                    and selected_champion_mae is not None
+                ):
+                    comparison_candidate_mae = selected_candidate_mae
+                    comparison_champion_mae = selected_champion_mae
+                else:
+                    overlap_risk = True
+            elif selected_folds == []:
+                overlap_risk = True
+            candidate["comparison_folds"] = selected_folds
+            candidate["champion_val_overlap_risk"] = overlap_risk
+            candidate["champion_train_end"] = champion.get("train_end")
+            candidate["comparison_val_mae"] = comparison_candidate_mae
+            candidate["champion_comparison_val_mae"] = comparison_champion_mae
+            if comparison_candidate_mae > comparison_champion_mae * (
+                1 - config.PROMOTION_MIN_IMPROVEMENT
+            ):
+                reasons.append(
+                    "validation MAE improvement is below "
+                    f"{config.PROMOTION_MIN_IMPROVEMENT:.0%}"
+                )
+        candidate["promotion_eligible"] = not reasons
+        candidate["promotion_reasons"] = reasons
+        if not reasons:
+            eligible.append(candidate)
+    if not eligible:
+        return None, "no candidate passed the promotion gate"
+    winner = min(
+        eligible,
+        key=lambda candidate: (
+            candidate["val_mae"],
+            candidate["model_bytes"],
+            candidate["fit_seconds"],
+        ),
+    )
+    return winner, "candidate passed the promotion gate"
+
+
+def evaluate_candidate_folds(spec, data):
+    settings = data["settings"]
+    columns = data["columns"]
+    fold_evaluations = []
+    for fold in data["folds"]:
+        model = spec["factory"]()
+        model.fit(
+            fold["train"][columns], delta_target(fold["train"], settings)
+        )
+        fold_evaluations.append(
+            evaluate_frame(model, fold["valid"], settings, columns)
+        )
+
+    final_model = spec["factory"]()
+    started = time.monotonic()
+    final_model.fit(
+        data["final_train"][columns], delta_target(data["final_train"], settings)
+    )
+    fit_seconds = time.monotonic() - started
+    model_bytes = len(pickle.dumps(final_model))
+    test_evaluation = evaluate_frame(
+        final_model, data["test"], settings, columns
+    )
+    combined = combine_evaluations(
+        fold_evaluations, test_evaluation, len(data["final_train"])
+    )
+    return final_model, fit_seconds, model_bytes, combined, fold_evaluations
+
+
+def train_horizon(horizon):
+    data = load_horizon_data(horizon)
+    settings = data["settings"]
+    columns = data["columns"]
+    champion = evaluate_champion(data)
+    candidates = []
+
+    for spec in candidate_specs(horizon):
+        try:
+            if data.get("rolling_origin"):
+                (
+                    model,
+                    fit_seconds,
+                    model_bytes,
+                    evaluation,
+                    fold_evaluations,
+                ) = evaluate_candidate_folds(spec, data)
+                result = candidate_run_result(
+                    horizon,
+                    spec,
+                    model,
+                    data,
+                    fit_seconds,
+                    model_bytes,
+                    evaluation=evaluation,
+                    fold_evaluations=fold_evaluations,
+                )
+            else:
+                model = spec["factory"]()
+                started = time.monotonic()
+                model.fit(
+                    data["train"][columns], delta_target(data["train"], settings)
+                )
+                fit_seconds = time.monotonic() - started
+                model_bytes = len(pickle.dumps(model))
+                result = candidate_run_result(
+                    horizon, spec, model, data, fit_seconds, model_bytes
+                )
+            run_id, model_uri = mlflow_utils.log_candidate(
+                result, experiment=settings["experiment"]
+            )
+            candidates.append(
+                {
+                    "name": spec["name"],
+                    "algorithm": spec["algorithm"],
+                    "status": "ok",
+                    "run_id": run_id,
+                    "model_uri": model_uri,
+                    "tags": result["tags"],
+                    "metrics": result["metrics"],
+                    "val_mae": result["metrics"]["val_mae"],
+                    "test_mae": result["metrics"]["test_mae"],
+                    "model_bytes": model_bytes,
+                    "fit_seconds": result["metrics"]["fit_seconds"],
+                    "fold_metrics": result.get("fold_metrics"),
+                }
+            )
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            run_id = None
+            try:
+                run_id = mlflow_utils.log_failed_candidate(
+                    f"{horizon}_{spec['name']}",
+                    tags={
+                        "freq": horizon,
+                        "candidate": spec["name"],
+                        "algorithm": spec["algorithm"],
+                    },
+                    params={
+                        "candidate": spec["name"],
+                        "algorithm": spec["algorithm"],
+                    },
+                    error=error,
+                    experiment=settings["experiment"],
+                )
+            except Exception:
+                run_id = None
+            candidates.append(
+                {
+                    "name": spec["name"],
+                    "algorithm": spec["algorithm"],
+                    "status": "error",
+                    "run_id": run_id,
+                    "model_uri": None,
+                    "tags": {},
+                    "metrics": {},
+                    "val_mae": None,
+                    "test_mae": None,
+                    "model_bytes": 0,
+                    "fit_seconds": 0.0,
+                    "error": error,
+                }
+            )
+
+    winner, reason = select_candidate(horizon, candidates, champion)
+    promoted = False
+    selected_version = None
+    if winner is not None and config.PROMOTION_AUTO:
+        model_tags = {
+            "algorithm": winner["algorithm"],
+            "freq": horizon,
+            "selected_by": "automatic_promotion_gate",
+            "selection_run_id": winner["run_id"],
+            "target_provenance": dataset.TARGET_PROVENANCE["tag"],
+            "target_is_estimated": str(
+                dataset.TARGET_PROVENANCE["is_estimated"]
+            ).lower(),
+            "target_estimation_method": dataset.TARGET_PROVENANCE[
+                "estimation_method"
+            ],
+            "evaluation": winner["tags"].get(
+                "evaluation", data.get("evaluation", "single_split")
+            ),
+            "cv_folds_used": winner["tags"].get("cv_folds_used", ""),
+        }
+        for key in (
+            "target_source",
+            "dataset_version",
+            "train_start",
+            "train_end",
+            "val_start",
+            "val_end",
+            "test_start",
+            "test_end",
+            "train_rows",
+        ):
+            value = winner["tags"].get(key)
+            if value:
+                model_tags[key] = value
+        selected_version = mlflow_utils.register_candidate(
+            winner["model_uri"],
+            settings["model_name"],
+            settings["alias"],
+            tags=model_tags,
+        )
+        promoted = True
+
+    champion_after = champion
+    if promoted:
+        champion_after = {
+            "name": "current_champion",
+            "algorithm": winner["algorithm"],
+            "version": selected_version,
+            "run_id": winner["run_id"],
+            "tags": winner["tags"],
+            "metrics": winner["metrics"],
+            "val_mae": winner["val_mae"],
+            "test_mae": winner["test_mae"],
+            "train_end": winner["tags"].get("train_end"),
+            "train_end_source": "tag",
+            "fold_metrics": winner.get("fold_metrics"),
+        }
+
+    payload = {
+        "horizon": horizon,
+        "model_name": settings["model_name"],
+        "alias": settings["alias"],
+        "policy": {
+            "auto": config.PROMOTION_AUTO,
+            "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
+            "max_model_bytes": config.PROMOTION_MAX_MODEL_BYTES,
+        },
+        "evaluation": {
+            "method": data.get("evaluation", "single_split"),
+            "rolling_origin": data.get("rolling_origin", False),
+            "cv_folds_requested": data.get("cv_folds_requested"),
+            "cv_folds_used": data.get("cv_folds_used"),
+            "folds": [
+                {
+                    "fold": fold["fold"],
+                    "train_start": fold["train_start"].isoformat(),
+                    "train_end": fold["train_end"].isoformat(),
+                    "valid_start": fold["valid_start"].isoformat(),
+                    "valid_end": fold["valid_end"].isoformat(),
+                }
+                for fold in data.get("folds", [])
+            ],
+        },
+        "target_provenance": dataset.TARGET_PROVENANCE,
+        "champion_before": champion,
+        "champion_after": champion_after,
+        "selected_candidate": winner["name"] if winner else None,
+        "promotion_decision": "promoted" if promoted else "kept_champion",
+        "selection_reason": reason,
+        "candidates": [
+            {
+                "name": candidate["name"],
+                "algorithm": candidate["algorithm"],
+                "status": candidate["status"],
+                "error": candidate.get("error"),
+                "run_id": candidate["run_id"],
+                "val_mae": candidate["val_mae"],
+                "test_mae": candidate["test_mae"],
+                "model_bytes": candidate["model_bytes"],
+                "fit_seconds": candidate["fit_seconds"],
+                "promotion_eligible": candidate["promotion_eligible"],
+                "promotion_reasons": candidate["promotion_reasons"],
+                "fold_metrics": candidate.get("fold_metrics"),
+                "comparison_folds": candidate.get("comparison_folds"),
+                "comparison_val_mae": candidate.get("comparison_val_mae"),
+                "champion_comparison_val_mae": candidate.get(
+                    "champion_comparison_val_mae"
+                ),
+                "champion_val_overlap_risk": candidate.get(
+                    "champion_val_overlap_risk"
+                ),
+                "champion_train_end": candidate.get("champion_train_end"),
+            }
+            for candidate in candidates
+        ],
+    }
+    mlflow_utils.log_selection(horizon, payload, experiment=settings["experiment"])
+
+    selected = winner or champion
+    return {
+        "status": "success",
+        "horizon": horizon,
+        "run_id": selected["run_id"] if selected else None,
+        "model_version": selected_version
+        or (champion["version"] if champion else None),
+        "promoted_to_champion": promoted,
+        "selected_candidate": winner["name"] if winner else None,
+        "selection_reason": reason,
+        "champion": champion_after,
+        "candidates": payload["candidates"],
+        "evaluation": payload["evaluation"],
+        "target_provenance": dataset.TARGET_PROVENANCE,
+        "rows": {
+            "raw": len(data["raw"]),
+            "model": len(data["model_frame"]),
+            "train": len(data.get("final_train", data["train"])),
+            "val": sum(
+                len(fold["valid"]) for fold in data.get("folds", [])
+            )
+            or len(data["val"]),
+            "test": len(data["test"]),
+            "folds": len(data.get("folds", [])),
+        },
+        "features": columns,
+        "metrics": selected["metrics"] if selected else None,
+    }
+
+
 def train():
-    return train_hourly_histgb()
+    return train_horizon("hourly")
 
 
 def check_hourly_continuity(ordered):
@@ -176,120 +1016,8 @@ def hourly_forecast():
     }
 
 
-def daily_delta(frame):
-    return frame[features.DAILY_TARGET].to_numpy(dtype=float) - frame["lag_1d"].to_numpy(dtype=float)
-
-
 def train_daily():
-    raw = dataset.load_daily_dataset()
-    prepared = features.build_daily_features(raw)
-    model_frame, columns = features.select_daily_features(prepared)
-    train_frame, val_frame, test_frame = split_data(
-        model_frame, config.TRAIN_SPLIT, time_column="date"
-    )
-    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/val/test split")
-
-    model = models.build_daily_model()
-    model.fit(train_frame[columns], daily_delta(train_frame))
-
-    val_actual = val_frame[features.DAILY_TARGET]
-    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
-        "lag_1d"
-    ].to_numpy(dtype=float)
-    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
-    val_baseline_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_7d")
-    )
-    val_persistence_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_1d")
-    )
-
-    actual = test_frame[features.DAILY_TARGET]
-    baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_7d")
-    baseline_metrics = metrics.compute_metrics(actual, baseline_prediction)
-    persistence_metrics = metrics.compute_metrics(
-        actual, models.seasonal_naive_predict(test_frame, "lag_1d")
-    )
-    model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
-        "lag_1d"
-    ].to_numpy(dtype=float)
-    model_metrics = metrics.compute_metrics(actual, model_prediction)
-
-    combined = {
-        "mae": model_metrics["mae"],
-        "rmse": model_metrics["rmse"],
-        "mape": model_metrics["mape"],
-        "smape": model_metrics["smape"],
-        "n_train": len(train_frame),
-        "n_val": val_metrics["n"],
-        "n_test": model_metrics["n"],
-    }
-    for prefix, values in (
-        ("baseline", baseline_metrics),
-        ("persistence", persistence_metrics),
-        ("daily", model_metrics),
-        ("val_baseline", val_baseline_metrics),
-        ("val_persistence", val_persistence_metrics),
-        ("val", val_metrics),
-    ):
-        for key, value in values.items():
-            if key != "n" and value is not None:
-                combined[f"{prefix}_{key}"] = value
-
-    result = {
-        "run_name": "histgb_diff_daily",
-        "params": {
-            "model": "HistGradientBoostingRegressor",
-            "max_iter": config.DAILY_HISTGB_ITER,
-            "random_state": config.TRAIN_SEED,
-            "target_mode": "diff",
-            "baseline_lag": "lag_1d",
-            "n_features": len(columns),
-        },
-        "metrics": combined,
-        "tags": {
-            "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
-            "row_count": str(len(model_frame)),
-            "feature_list": ",".join(columns),
-            "seed": str(config.TRAIN_SEED),
-            "git_commit": config.GIT_COMMIT,
-            "freq": "daily",
-            "val_start": val_frame["date"].min().isoformat(),
-            "val_end": val_frame["date"].max().isoformat(),
-            "test_start": test_frame["date"].min().isoformat(),
-            "test_end": test_frame["date"].max().isoformat(),
-            "train_rows": str(len(train_frame)),
-            "val_rows": str(len(val_frame)),
-            "test_rows": str(len(test_frame)),
-            "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
-        },
-        "model": model,
-        "feature_importance": None,
-    }
-    run_id, model_version, promoted = mlflow_utils.log_run(
-        result,
-        model_name=config.DAILY_MODEL_NAME,
-        experiment=config.DAILY_EXPERIMENT,
-        metric_key="val_mae",
-        alias=config.DAILY_MODEL_ALIAS,
-        baseline_mae=val_persistence_metrics["mae"],
-    )
-    return {
-        "status": "success",
-        "run_id": run_id,
-        "model_version": model_version,
-        "promoted_to_champion": promoted,
-        "rows": {
-            "raw": len(raw),
-            "model": len(model_frame),
-            "train": len(train_frame),
-            "val": len(val_frame),
-            "test": len(test_frame),
-        },
-        "features": columns,
-        "metrics": combined,
-    }
+    return train_horizon("daily")
 
 
 def daily_forecast():
@@ -358,122 +1086,8 @@ def daily_forecast():
     }
 
 
-def weekly_delta(frame):
-    return frame[features.WEEKLY_TARGET].to_numpy(dtype=float) - frame["lag_1w"].to_numpy(dtype=float)
-
-
 def train_weekly():
-    raw = dataset.load_weekly_dataset()
-    prepared = features.build_weekly_features(raw)
-    model_frame, columns = features.select_weekly_features(prepared)
-    train_frame, val_frame, test_frame = split_data(
-        model_frame, config.TRAIN_SPLIT, time_column="date"
-    )
-    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/val/test split")
-
-    model = models.build_weekly_model()
-    model.fit(train_frame[columns], weekly_delta(train_frame))
-
-    val_actual = val_frame[features.WEEKLY_TARGET]
-    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
-        "lag_1w"
-    ].to_numpy(dtype=float)
-    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
-    val_baseline_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_52w")
-    )
-    val_persistence_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_1w")
-    )
-
-    actual = test_frame[features.WEEKLY_TARGET]
-    baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_52w")
-    baseline_metrics = metrics.compute_metrics(actual, baseline_prediction)
-    persistence_metrics = metrics.compute_metrics(
-        actual, models.seasonal_naive_predict(test_frame, "lag_1w")
-    )
-    model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
-        "lag_1w"
-    ].to_numpy(dtype=float)
-    model_metrics = metrics.compute_metrics(actual, model_prediction)
-
-    combined = {
-        "mae": model_metrics["mae"],
-        "rmse": model_metrics["rmse"],
-        "mape": model_metrics["mape"],
-        "smape": model_metrics["smape"],
-        "n_train": len(train_frame),
-        "n_val": val_metrics["n"],
-        "n_test": model_metrics["n"],
-    }
-    for prefix, values in (
-        ("baseline", baseline_metrics),
-        ("persistence", persistence_metrics),
-        ("weekly", model_metrics),
-        ("val_baseline", val_baseline_metrics),
-        ("val_persistence", val_persistence_metrics),
-        ("val", val_metrics),
-    ):
-        for key, value in values.items():
-            if key != "n" and value is not None:
-                combined[f"{prefix}_{key}"] = value
-
-    result = {
-        "run_name": "histgb_diff_weekly",
-        "params": {
-            "model": "HistGradientBoostingRegressor",
-            "max_iter": config.WEEKLY_HISTGB_ITER,
-            "random_state": config.TRAIN_SEED,
-            "target_mode": "diff",
-            "baseline_lag": "lag_1w",
-            "n_features": len(columns),
-            "min_improvement": config.WEEKLY_MIN_IMPROVEMENT,
-        },
-        "metrics": combined,
-        "tags": {
-            "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
-            "row_count": str(len(model_frame)),
-            "feature_list": ",".join(columns),
-            "seed": str(config.TRAIN_SEED),
-            "git_commit": config.GIT_COMMIT,
-            "freq": "weekly",
-            "val_start": val_frame["date"].min().isoformat(),
-            "val_end": val_frame["date"].max().isoformat(),
-            "test_start": test_frame["date"].min().isoformat(),
-            "test_end": test_frame["date"].max().isoformat(),
-            "train_rows": str(len(train_frame)),
-            "val_rows": str(len(val_frame)),
-            "test_rows": str(len(test_frame)),
-            "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
-        },
-        "model": model,
-        "feature_importance": None,
-    }
-    run_id, model_version, promoted = mlflow_utils.log_run(
-        result,
-        model_name=config.WEEKLY_MODEL_NAME,
-        experiment=config.WEEKLY_EXPERIMENT,
-        metric_key="val_mae",
-        alias=config.WEEKLY_MODEL_ALIAS,
-        baseline_mae=val_persistence_metrics["mae"],
-        min_improvement=config.WEEKLY_MIN_IMPROVEMENT,
-    )
-    return {
-        "status": "success",
-        "run_id": run_id,
-        "model_version": model_version,
-        "promoted_to_champion": promoted,
-        "rows": {
-            "raw": len(raw),
-            "model": len(model_frame),
-            "train": len(train_frame),
-            "val": len(val_frame),
-            "test": len(test_frame),
-        },
-        "features": columns,
-        "metrics": combined,
-    }
+    return train_horizon("weekly")
 
 
 def weekly_forecast():
@@ -553,117 +1167,5 @@ def forecast_all():
     }
 
 
-def hourly_delta(frame):
-    return frame[features.TARGET].to_numpy(dtype=float) - frame["lag_1h"].to_numpy(dtype=float)
-
-
 def train_hourly_histgb():
-    raw = dataset.load_dataset()
-    prepared = features.build_features(raw)
-    model_frame, columns = features.select_features(prepared)
-    train_frame, val_frame, test_frame = split_data(model_frame, config.TRAIN_SPLIT)
-    if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
-        raise ValueError("Not enough rows for the configured train/val/test split")
-
-    model = models.build_hourly_model()
-    model.fit(train_frame[columns], hourly_delta(train_frame))
-
-    val_actual = val_frame[features.TARGET]
-    val_prediction = np.asarray(model.predict(val_frame[columns]), dtype=float) + val_frame[
-        "lag_1h"
-    ].to_numpy(dtype=float)
-    val_metrics = metrics.compute_metrics(val_actual, val_prediction)
-    val_baseline_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_24h")
-    )
-    val_persistence_metrics = metrics.compute_metrics(
-        val_actual, models.seasonal_naive_predict(val_frame, "lag_1h")
-    )
-
-    actual = test_frame[features.TARGET]
-    baseline_prediction = models.seasonal_naive_predict(test_frame, "lag_24h")
-    baseline_metrics = metrics.compute_metrics(actual, baseline_prediction)
-    persistence_metrics = metrics.compute_metrics(
-        actual, models.seasonal_naive_predict(test_frame, "lag_1h")
-    )
-    model_prediction = np.asarray(model.predict(test_frame[columns]), dtype=float) + test_frame[
-        "lag_1h"
-    ].to_numpy(dtype=float)
-    model_metrics = metrics.compute_metrics(actual, model_prediction)
-
-    combined = {
-        "mae": model_metrics["mae"],
-        "rmse": model_metrics["rmse"],
-        "mape": model_metrics["mape"],
-        "smape": model_metrics["smape"],
-        "n_train": len(train_frame),
-        "n_val": val_metrics["n"],
-        "n_test": model_metrics["n"],
-    }
-    for prefix, values in (
-        ("baseline", baseline_metrics),
-        ("persistence", persistence_metrics),
-        ("hourly", model_metrics),
-        ("val_baseline", val_baseline_metrics),
-        ("val_persistence", val_persistence_metrics),
-        ("val", val_metrics),
-    ):
-        for key, value in values.items():
-            if key != "n" and value is not None:
-                combined[f"{prefix}_{key}"] = value
-
-    result = {
-        "run_name": "histgb_diff_hourly",
-        "params": {
-            "model": "HistGradientBoostingRegressor",
-            "max_iter": config.HOURLY_HISTGB_ITER,
-            "random_state": config.TRAIN_SEED,
-            "target_mode": "diff",
-            "baseline_lag": "lag_1h",
-            "n_features": len(columns),
-            "min_improvement": config.HOURLY_MIN_IMPROVEMENT,
-        },
-        "metrics": combined,
-        "tags": {
-            "dataset_version": storage.object_version(config.DEMAND_MART_KEY),
-            "row_count": str(len(model_frame)),
-            "feature_list": ",".join(columns),
-            "seed": str(config.TRAIN_SEED),
-            "git_commit": config.GIT_COMMIT,
-            "freq": "hourly",
-            "val_start": val_frame["ts_utc"].min().isoformat(),
-            "val_end": val_frame["ts_utc"].max().isoformat(),
-            "test_start": test_frame["ts_utc"].min().isoformat(),
-            "test_end": test_frame["ts_utc"].max().isoformat(),
-            "train_rows": str(len(train_frame)),
-            "val_rows": str(len(val_frame)),
-            "test_rows": str(len(test_frame)),
-            "data_source": f"s3://{config.LAKE_BUCKET}/{config.DEMAND_MART_KEY}",
-        },
-        "model": model,
-        "feature_importance": None,
-    }
-    run_id, model_version, promoted = mlflow_utils.log_run(
-        result,
-        model_name=config.HOURLY_MODEL_NAME,
-        experiment=config.HOURLY_EXPERIMENT,
-        metric_key="val_mae",
-        alias=config.HOURLY_MODEL_ALIAS,
-        baseline_mae=val_persistence_metrics["mae"],
-        min_improvement=config.HOURLY_MIN_IMPROVEMENT,
-    )
-    return {
-        "status": "success",
-        "run_id": run_id,
-        "model_version": model_version,
-        "promoted_to_champion": promoted,
-        "rows": {
-            "raw": len(raw),
-            "model": len(model_frame),
-            "train": len(train_frame),
-            "val": len(val_frame),
-            "test": len(test_frame),
-        },
-        "features": columns,
-        "metrics": combined,
-    }
+    return train_horizon("hourly")

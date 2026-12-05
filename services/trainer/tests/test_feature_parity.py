@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import config, dataset, features, jobs, mlflow_utils
+from app import config, dataset, features, jobs
 
 
 def hourly_frame(rows=48):
@@ -90,29 +90,6 @@ def test_check_hourly_continuity_rejects_gap():
 
     with pytest.raises(ValueError, match="Non-contiguous"):
         jobs.check_hourly_continuity(ordered)
-
-
-def test_should_promote_gates_on_validation_baseline():
-    assert not mlflow_utils.should_promote(10.0, None, baseline_mae=8.0)
-    assert mlflow_utils.should_promote(7.0, None, baseline_mae=8.0, has_champion=False)
-
-
-def test_should_promote_compares_champion_only_on_same_window():
-    assert not mlflow_utils.should_promote(7.0, 6.0, baseline_mae=None)
-    assert not mlflow_utils.should_promote(7.0, 6.0, baseline_mae=None, same_window=False)
-    assert mlflow_utils.should_promote(
-        7.0, 6.0, baseline_mae=None, same_window=False, allow_window_mismatch=True
-    )
-    assert mlflow_utils.should_promote(5.0, 6.0, baseline_mae=None)
-
-
-def test_should_promote_blocks_legacy_champion_on_window_mismatch():
-    assert not mlflow_utils.should_promote(
-        7.0, None, baseline_mae=8.0, same_window=False
-    )
-    assert mlflow_utils.should_promote(
-        7.0, None, baseline_mae=8.0, same_window=False, allow_window_mismatch=True
-    )
 
 
 def test_load_dataset_reads_demand_mart_only(monkeypatch):

@@ -4,6 +4,12 @@ from . import config, storage
 
 
 REQUIRED_COLUMNS = {"ba", "ts_utc", "demand_mwh"}
+TARGET_PROVENANCE = {
+    "source": "Electricity Maps total-load/past-range",
+    "is_estimated": True,
+    "estimation_method": "GENERAL_PURPOSE_ZONE_MODEL",
+    "tag": "electricity_maps_estimated",
+}
 
 
 def _load_demand_mart():

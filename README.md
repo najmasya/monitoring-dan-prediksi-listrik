@@ -3,6 +3,11 @@
 Pipeline stream + batch (Kafka, MinIO medallion, Airflow, MLflow, FastAPI, Streamlit)
 yang dijalankan di **4 laptop** terpisah melalui **Tailscale**.
 
+> **Catatan data & keamanan**
+> - Target demand berasal dari estimasi Electricity Maps (`isEstimated=true`), bukan pengukuran beban aktual. Semua metrik akurasi dihitung terhadap target estimasi ini.
+> - Trainer gagal start jika `JOB_RUNNER_TOKEN` kosong atau masih `change-me`. `make secrets` menghasilkan token acak.
+> - Known limitation: `services/producer` dan `services/batch_ingest` masih memiliki default `JOB_RUNNER_TOKEN=change-me`; beberapa service lain juga punya default password serupa. Wajib diisi lewat `.env`.
+
 ## Pembagian laptop
 
 | Node | Laptop | Peran | Service (Docker) | Port (di IP Tailscale) |
