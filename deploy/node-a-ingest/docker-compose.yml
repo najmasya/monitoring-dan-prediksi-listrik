@@ -97,8 +97,12 @@ services:
       ELECTRICITY_MAPS_API_KEY: "${ELECTRICITY_MAPS_API_KEY}"
       ELECTRICITY_MAPS_BASE_URL: "${ELECTRICITY_MAPS_BASE_URL}"
       ELECTRICITY_MAPS_ZONE: "${ELECTRICITY_MAPS_ZONE:-ID}"
-      INGESTION_MODE: "${INGESTION_MODE:-replay}"
-      REPLAY_INTERVAL_SECONDS: "${REPLAY_INTERVAL_SECONDS:-2.0}"
+      # Open Meteo Configuration
+      OPENMETEO_LATITUDE: "${OPENMETEO_LATITUDE:--6.2088}"
+      OPENMETEO_LONGITUDE: "${OPENMETEO_LONGITUDE:-106.8456}"
+      OPENMETEO_TIMEZONE: "${OPENMETEO_TIMEZONE:-Asia/Jakarta}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
     volumes:
       - ../../data:/srv/data:ro
       - ../../schemas:/srv/schemas:ro
@@ -170,3 +174,42 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+
+  multilocation-producer:
+    build:
+      context: ../../services/producer
+      dockerfile: Dockerfile.multilocation
+    image: energy-intel/multilocation-producer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: "${TZ}"
+      KAFKA_BOOTSTRAP: "${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
+      OPEN_METEO_BASE_URL: "${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1}"
+      # Multi-location configuration
+      OPEN_METEO_MULTILOCATION_ENABLED: "${OPEN_METEO_MULTILOCATION_ENABLED:-true}"
+      WEATHER_LOCATION_JAKARTA_LAT: "${WEATHER_LOCATION_JAKARTA_LAT:--6.2088}"
+      WEATHER_LOCATION_JAKARTA_LON: "${WEATHER_LOCATION_JAKARTA_LON:-106.8456}"
+      WEATHER_LOCATION_SURABAYA_LAT: "${WEATHER_LOCATION_SURABAYA_LAT:--7.2575}"
+      WEATHER_LOCATION_SURABAYA_LON: "${WEATHER_LOCATION_SURABAYA_LON:-112.7521}"
+      WEATHER_LOCATION_MEDAN_LAT: "${WEATHER_LOCATION_MEDAN_LAT:-3.5952}"
+      WEATHER_LOCATION_MEDAN_LON: "${WEATHER_LOCATION_MEDAN_LON:-98.6722}"
+      WEATHER_LOCATION_MAKASSAR_LAT: "${WEATHER_LOCATION_MAKASSAR_LAT:--5.1477}"
+      WEATHER_LOCATION_MAKASSAR_LON: "${WEATHER_LOCATION_MAKASSAR_LON:-119.4327}"
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q 'multilocation_runner' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    command: ["python", "-m", "app.multilocation_runner", "--verbose"]

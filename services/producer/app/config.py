@@ -8,11 +8,8 @@ def _find_env() -> None:
     try:
         from dotenv import load_dotenv
 
-        candidates = [
-            Path.cwd() / ".env",
-            Path(__file__).resolve().parents[2] / ".env",
-            Path(__file__).resolve().parents[3] / ".env",
-        ]
+        resolved = Path(__file__).resolve()
+        candidates = [Path.cwd() / ".env", *(p / ".env" for p in resolved.parents)]
         for c in candidates:
             if c.exists():
                 load_dotenv(c)
@@ -25,14 +22,30 @@ _find_env()
 @dataclass(frozen=True)
 class Settings:
 
+    # Electricity Maps Configuration
     maps_api_key: str = os.getenv("ELECTRICITY_MAPS_API_KEY", "change-me")
     maps_base_url: str = os.getenv("ELECTRICITY_MAPS_BASE_URL", "https://api.electricitymaps.com/v3")
     maps_zone: str = os.getenv("ELECTRICITY_MAPS_ZONE", "ID")
     maps_replay_file: str = os.getenv("ELECTRICITY_MAPS_REPLAY_FILE", "data/sample_electricity_maps.csv")
     maps_batch_file: str = os.getenv("ELECTRICITY_MAPS_BATCH_FILE", "data/batch_raw.json")
-    ingestion_mode: str = os.getenv("INGESTION_MODE", "replay").lower()
-    replay_interval_seconds: float = float(os.getenv("REPLAY_INTERVAL_SECONDS", "2.0"))
-
+    
+    # Open Meteo Configuration
+    openmeteo_latitude: float = float(os.getenv("OPENMETEO_LATITUDE", "-6.2088"))
+    openmeteo_longitude: float = float(os.getenv("OPENMETEO_LONGITUDE", "106.8456"))
+    openmeteo_timezone: str = os.getenv("OPENMETEO_TIMEZONE", "Asia/Jakarta")
+    openmeteo_base_url: str = os.getenv("OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1")
+    weather_poll_timeout: float = float(os.getenv("WEATHER_POLL_TIMEOUT", "10.0"))
+    
+    # Streaming Configuration
+    ingestion_mode: str = os.getenv("INGESTION_MODE", "hybrid").lower()
+    replay_interval_seconds: float = float(os.getenv("REPLAY_INTERVAL_SECONDS", "5.0"))
+    replay_start_date: str = os.getenv("REPLAY_START_DATE", "")
+    weather_poll_interval: float = float(os.getenv("WEATHER_POLL_INTERVAL", "60.0"))
+    
+    # Multi-location Configuration
+    openmeteo_multilocation_enabled: bool = os.getenv("OPEN_METEO_MULTILOCATION_ENABLED", "false").lower() == "true"
+    
+    # Kafka Configuration
     bootstrap_servers: str = (
         os.getenv("KAFKA_BOOTSTRAP_SERVERS")
         or os.getenv("KAFKA_BOOTSTRAP")
@@ -41,6 +54,7 @@ class Settings:
     topic_demand: str = os.getenv("KAFKA_TOPIC_DEMAND", "demand")
     topic_generation: str = os.getenv("KAFKA_TOPIC_GENERATION", "generation")
     topic_fuel_generation: str = os.getenv("KAFKA_TOPIC_FUEL_GENERATION", "fuel_generation")
+    topic_weather: str = os.getenv("KAFKA_TOPIC_WEATHER", "weather")
     topic_dlq: str = os.getenv("KAFKA_TOPIC_DLQ", "dlq")
     consumer_group: str = os.getenv("KAFKA_CONSUMER_GROUP", "grid-consumer")
     allowed_lateness_minutes: int = int(os.getenv("ALLOWED_LATENESS_MINUTES", "180"))
