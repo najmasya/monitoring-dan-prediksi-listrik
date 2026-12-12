@@ -2,6 +2,7 @@
 import json
 import logging
 import math
+import os
 import re
 from contextlib import closing
 from datetime import date, datetime, timezone
@@ -112,8 +113,10 @@ def transform_stream_to_silver(event_date: str) -> dict:
     paginator = s3.get_paginator("list_objects_v2")
     results = {}
     outputs = {}
+    stream_prefix = os.getenv("BRONZE_STREAM_PREFIX", "").rstrip("/")
     for topic, fields in TOPIC_FIELDS.items():
-        prefix = f"bronze/electricity_maps/stream/{topic}/{day}/"
+        prefix = (f"{stream_prefix}/{topic}/date={day}/" if stream_prefix
+                  else f"bronze/electricity_maps/stream/{topic}/{day}/")
         counts = results[topic] = dict(files=0, rows=0, duplicates=0, rejected=0, output=None)
         rows = {}
         pages = paginator.paginate(Bucket=LAKE_BUCKET, Prefix=prefix)

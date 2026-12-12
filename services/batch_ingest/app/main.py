@@ -173,13 +173,22 @@ def run_batch_ingestion(
     def _filter_dates(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not start_date and not end_date:
             return records
+        start = datetime.datetime.fromisoformat(start_date.replace("Z", "+00:00")) if start_date else None
+        end = datetime.datetime.fromisoformat(end_date.replace("Z", "+00:00")) if end_date else None
+        if start is not None and start.tzinfo is None:
+            start = start.replace(tzinfo=datetime.timezone.utc)
+        if end is not None and end.tzinfo is None:
+            end = end.replace(tzinfo=datetime.timezone.utc)
         filtered = []
         for r in records:
             dt = r.get("datetime")
             if dt:
-                if start_date and dt < start_date:
+                stamp = datetime.datetime.fromisoformat(dt.replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=datetime.timezone.utc)
+                if start is not None and stamp < start:
                     continue
-                if end_date and dt > end_date:
+                if end is not None and stamp > end:
                     continue
             filtered.append(r)
         return filtered

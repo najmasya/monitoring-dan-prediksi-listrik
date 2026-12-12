@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 def _find_env() -> None:
@@ -37,7 +37,7 @@ class Settings:
     weather_poll_timeout: float = float(os.getenv("WEATHER_POLL_TIMEOUT", "10.0"))
     
     # Streaming Configuration
-    ingestion_mode: str = os.getenv("INGESTION_MODE", "hybrid").lower()
+    ingestion_mode: str = field(default_factory=lambda: os.getenv("INGESTION_MODE", "hybrid").lower())
     replay_interval_seconds: float = float(os.getenv("REPLAY_INTERVAL_SECONDS", "5.0"))
     replay_start_date: str = os.getenv("REPLAY_START_DATE", "")
     weather_poll_interval: float = float(os.getenv("WEATHER_POLL_INTERVAL", "60.0"))

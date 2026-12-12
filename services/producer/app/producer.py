@@ -3,8 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
+import os
 from pathlib import Path
-import sys
 import time
 from typing import Any, Callable
 
@@ -13,11 +14,20 @@ from .contract import (
     build_demand_event,
     build_fuel_generation_event,
     build_generation_event,
+    normalize_iso8601,
 )
-from .replay import read_replay_records, resolve_data_file
+from .replay import read_replay_records
 
 logger = logging.getLogger("stream_producer")
 HEARTBEAT_PATH = Path("/tmp/healthy")
+HEARTBEAT_INTERVAL_SECONDS = 60.0
+
+
+def refresh_heartbeat() -> None:
+    try:
+        HEARTBEAT_PATH.touch()
+    except OSError:
+        pass
 
 def default_delivery_report(err: Any, msg: Any) -> None:
 
@@ -68,30 +78,36 @@ class StreamProducer:
         source = record.get("source", "electricity_maps_replay")
         stream_type = record.get("stream_type", "live_telemetry" if "live" in source else "replay")
 
-        try:
-            demand_evt = build_demand_event(
-                zone=zone,
-                event_time=dt,
-                total_load_mw=load,
-                source=source,
-                stream_type=stream_type,
-            )
-        except Exception as exc:
-            logger.warning("Event demand memiliki format invalid (%s): %s", dt, exc)
-            demand_evt = {
-                "event_id": f"corrupt:demand:{zone}:{int(time.time() * 1000)}",
-                "event_time": str(dt),
-                "payload_version": "1.0.0",
-                "source": source,
-                "partition_key": str(zone),
-                "data": {"datetime": str(dt), "zone": str(zone), "total_load_mw": load},
-            }
+        events_to_send = []
+        if stream_type == "live_telemetry" and load is None:
+            logger.info("Melewati event demand tanpa data konsumsi (%s, %s)", zone, dt)
+        else:
+            try:
+                demand_evt = build_demand_event(
+                    zone=zone,
+                    event_time=dt,
+                    total_load_mw=load,
+                    source=source,
+                    stream_type=stream_type,
+                )
+            except Exception as exc:
+                logger.warning("Event demand memiliki format invalid (%s): %s", dt, exc)
+                demand_evt = {
+                    "event_id": f"corrupt:demand:{zone}:{int(time.time() * 1000)}",
+                    "event_time": str(dt),
+                    "payload_version": "1.0.0",
+                    "source": source,
+                    "partition_key": str(zone),
+                    "data": {"datetime": str(dt), "zone": str(zone), "total_load_mw": load},
+                }
+            events_to_send.append((self.settings.topic_demand, demand_evt))
 
         try:
             gen_evt = build_generation_event(
                 zone=zone,
                 event_time=dt,
                 fuel_values=mix,
+                explicit_total_mw=record.get("total_generation_mw"),
                 source=source,
                 stream_type=stream_type,
             )
@@ -129,11 +145,10 @@ class StreamProducer:
 
         partition_key = str(zone).encode("utf-8")
 
-        events_to_send = [
-            (self.settings.topic_demand, demand_evt),
+        events_to_send.extend([
             (self.settings.topic_generation, gen_evt),
             (self.settings.topic_fuel_generation, fuel_evt),
-        ]
+        ])
 
         produced_ids: list[str] = []
         for topic_name, evt in events_to_send:
@@ -189,10 +204,7 @@ class StreamProducer:
                 sent_count += 1
 
                 if touch_heartbeat:
-                    try:
-                        HEARTBEAT_PATH.touch()
-                    except Exception:
-                        pass
+                    refresh_heartbeat()
 
                 if sent_count % 10 == 0 or sent_count == 1:
                     logger.info(
@@ -237,15 +249,15 @@ class StreamProducer:
         raw = resp.json()
 
         dt = raw.get("datetime") or raw.get("updatedAt")
-        load = raw.get("powerConsumptionTotal") or raw.get("powerProductionTotal")
-        mix = raw.get("powerProductionBreakdown") or raw.get("powerConsumptionBreakdown") or {}
+        mix = raw.get("powerProductionBreakdown") or {}
         storage = raw.get("powerStorageBreakdown") or {}
         flows = raw.get("powerImportBreakdown") or {}
 
         return {
             "zone": raw.get("zone", target_zone),
             "datetime": dt,
-            "total_load_mw": load,
+            "total_load_mw": raw.get("powerConsumptionTotal"),
+            "total_generation_mw": raw.get("powerProductionTotal"),
             "fuel_mix": mix,
             "storage": storage,
             "flows": flows,
@@ -255,10 +267,15 @@ class StreamProducer:
 
     def run_live_stream(
         self,
-        poll_interval_seconds: float = 60.0,
+        poll_interval_seconds: float | None = None,
         max_polls: int | None = None,
         touch_heartbeat: bool = True,
     ) -> int:
+
+        if poll_interval_seconds is None:
+            poll_interval_seconds = float(os.getenv("LIVE_POLL_INTERVAL_SECONDS", "60"))
+        if not math.isfinite(poll_interval_seconds) or poll_interval_seconds < 0:
+            raise ValueError("Live poll interval must be finite and non-negative")
 
         logger.info(
             "Memulai LIVE Streaming Producer dari API (interval polling: %.1fs, max_polls: %s)...",
@@ -267,24 +284,26 @@ class StreamProducer:
         )
         polls_count = 0
         published_count = 0
-        last_seen_dt: str | None = None
+        published_timestamps: set[str] = set()
 
+        if touch_heartbeat:
+            refresh_heartbeat()
         try:
             while True:
                 polls_count += 1
                 try:
                     record = self.fetch_live_record()
-                    dt = record.get("datetime")
+                    dt = normalize_iso8601(record["datetime"])
 
-                    if dt and dt == last_seen_dt:
+                    if dt in published_timestamps:
                         logger.info(
-                            "[Poll #%d] Data API belum diperbarui (%s). Menunggu siklus berikutnya...",
+                            "[Poll #%d] Timestamp API sudah dipublikasikan (%s). Menunggu siklus berikutnya...",
                             polls_count,
                             dt,
                         )
                     else:
-                        last_seen_dt = dt
                         res = self.publish_record(record)
+                        published_timestamps.add(dt)
                         published_count += 1
                         logger.info(
                             "[LIVE API Poll #%d] Event live berhasil dipublikasikan: timestamp=%s (%d events: %s)",
@@ -297,10 +316,7 @@ class StreamProducer:
                     logger.error("[Poll #%d] Gagal menarik data dari Live API: %s", polls_count, exc)
 
                 if touch_heartbeat:
-                    try:
-                        HEARTBEAT_PATH.touch()
-                    except Exception:
-                        pass
+                    refresh_heartbeat()
 
                 if max_polls is not None and polls_count >= max_polls:
                     logger.info("Mencapai batas polling max_polls=%d. Selesai.", max_polls)
@@ -311,7 +327,12 @@ class StreamProducer:
                 except Exception:
                     pass
 
-                time.sleep(poll_interval_seconds)
+                remaining = poll_interval_seconds
+                while touch_heartbeat and remaining > HEARTBEAT_INTERVAL_SECONDS:
+                    time.sleep(HEARTBEAT_INTERVAL_SECONDS)
+                    refresh_heartbeat()
+                    remaining -= HEARTBEAT_INTERVAL_SECONDS
+                time.sleep(remaining)
         finally:
             logger.info("Mem-flush producer buffer ke Kafka...")
             try:
@@ -344,9 +365,8 @@ def main() -> None:
     producer = StreamProducer(settings=settings)
 
     if active_mode == "live":
-        poll_interval = args.interval if args.interval is not None else 60.0
         producer.run_live_stream(
-            poll_interval_seconds=poll_interval,
+            poll_interval_seconds=args.interval,
             max_polls=args.limit,
         )
     else:

@@ -1,7 +1,8 @@
 # Renewable Energy and Electricity Demand Intelligence
 
-Pipeline stream + batch (Kafka, MinIO medallion, Airflow, MLflow, FastAPI, Streamlit)
-yang dijalankan di **4 laptop** terpisah melalui **Tailscale**.
+Pipeline stream + batch (Kafka, MinIO medallion, Airflow, MLflow, FastAPI, Streamlit) yang bisa dijalankan di satu laptop atau empat laptop melalui Tailscale.
+
+**Satu laptop:** ikuti [langkah menjalankan full stack](deploy/single-node/README.md), dari konfigurasi `.env`, training model per jam, hingga prediksi live dan dashboard. Bagian di bawah ini khusus deployment empat laptop.
 
 > **Catatan data & keamanan**
 > - Target demand berasal dari estimasi Electricity Maps (`isEstimated=true`), bukan pengukuran beban aktual. Semua metrik akurasi dihitung terhadap target estimasi ini.

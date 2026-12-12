@@ -3,11 +3,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-import pytest
+from unittest.mock import Mock
 
+import pytest
+import requests
+
+from services.producer.app import producer as producer_module
 from services.producer.app.config import Settings
-from services.producer.app.producer import StreamProducer, HEARTBEAT_PATH
+from services.producer.app.producer import StreamProducer
 from services.producer.app.validator import SchemaValidator
 
 
@@ -116,9 +121,12 @@ def test_producer_publish_record_creates_valid_events(test_settings: Settings):
         assert ok is True, f"Validasi schema gagal untuk {topic_name}: {err}"
 
 
-def test_producer_run_stream_with_limit(test_settings: Settings, tmp_path: Path):
+def test_producer_run_stream_with_limit(test_settings: Settings, tmp_path: Path, monkeypatch):
     mock_client = MockKafkaProducer()
     producer = StreamProducer(settings=test_settings, producer_client=mock_client)
+    heartbeat_path = tmp_path / "healthy"
+    monkeypatch.setattr(producer_module, "HEARTBEAT_PATH", heartbeat_path)
+    monkeypatch.setenv("LIVE_POLL_INTERVAL_SECONDS", "3600")
 
     # Jalankan streaming dibatasi 3 record
     count = producer.run_stream(
@@ -132,52 +140,117 @@ def test_producer_run_stream_with_limit(test_settings: Settings, tmp_path: Path)
     # 3 record * 3 event = 9 event Kafka
     assert len(mock_client.messages) == 9
     assert mock_client.flushed is True
+    assert heartbeat_path.exists()
 
 
-def test_producer_run_live_stream_from_api(test_settings: Settings, monkeypatch):
-    from unittest.mock import MagicMock
-
+@pytest.mark.parametrize(
+    ("consumption_fields", "expected_load"),
+    [
+        ({"powerConsumptionTotal": 26500.0}, 26500.0),
+        ({"powerConsumptionTotal": 0.0}, 0.0),
+        ({"powerConsumptionTotal": None}, None),
+        ({}, None),
+    ],
+    ids=["reported", "zero", "null", "missing"],
+)
+def test_producer_run_live_stream_from_api(
+    test_settings: Settings, monkeypatch, consumption_fields, expected_load,
+):
     mock_client = MockKafkaProducer()
     producer = StreamProducer(settings=test_settings, producer_client=mock_client)
 
-    # Mock response API Electricity Maps
     mock_api_data = {
         "zone": "ID",
         "datetime": "2024-03-01T15:00:00.000Z",
         "updatedAt": "2024-03-01T15:35:00.000Z",
-        "powerConsumptionTotal": 26500.0,
-        "powerProductionTotal": 26500.0,
-        "powerProductionBreakdown": {
-            "coal": 16500.0,
-            "gas": 4200.0,
-            "hydro": 3100.0,
-            "solar": 50.0,
-            "wind": 30.0,
-            "geothermal": 1100.0,
-            "biomass": 220.0,
-            "oil": 300.0,
-        },
+        "powerProductionTotal": 25000.0,
+        "powerProductionBreakdown": {"coal": 16500.0},
+        **consumption_fields,
     }
-
-    mock_resp = MagicMock()
+    mock_resp = Mock()
     mock_resp.json.return_value = mock_api_data
-    mock_resp.raise_for_status.return_value = None
+    monkeypatch.setattr(requests, "get", Mock(return_value=mock_resp))
 
-    import requests
-    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: mock_resp)
-
-    # Uji fetch_live_record
-    live_rec = producer.fetch_live_record()
-    assert live_rec["source"] == "electricity_maps_live_api"
-    assert live_rec["stream_type"] == "live_telemetry"
-    assert live_rec["total_load_mw"] == 26500.0
-
-    # Uji run_live_stream 1 kali poll
-    published = producer.run_live_stream(
+    assert producer.run_live_stream(
         poll_interval_seconds=0.0,
         max_polls=1,
         touch_heartbeat=False,
-    )
-    assert published == 1
-    # 1 record -> 3 events di Kafka
-    assert len(mock_client.messages) == 3
+    ) == 1
+    events = {msg["topic"]: json.loads(msg["value"]) for msg in mock_client.messages}
+    generation = events.pop(test_settings.topic_generation)
+    assert generation["source"] == "electricity_maps_live_api"
+    assert generation["stream_type"] == "live_telemetry"
+    assert generation["data"]["total_generation_mw"] == 25000.0
+    assert events.pop(test_settings.topic_fuel_generation)["data"]["production"]["coal"] == 16500.0
+    if expected_load is not None:
+        assert events.pop(test_settings.topic_demand)["data"]["total_load_mw"] == expected_load
+    assert not events
+
+
+def test_live_stream_skips_repeated_source_timestamps(test_settings: Settings, monkeypatch):
+    mock_client = MockKafkaProducer()
+    producer = StreamProducer(settings=test_settings, producer_client=mock_client)
+    response = Mock()
+    response.json.side_effect = [
+        {"datetime": dt, "updatedAt": updated_at, "powerConsumptionTotal": 100.0}
+        for dt, updated_at in [
+            ("2024-03-01T15:00:00Z", "2024-03-01T15:45:00Z"),
+            ("2024-03-01T15:00:00Z", "2024-03-01T15:50:00Z"),
+            ("2024-03-01T16:00:00Z", "2024-03-01T16:45:00Z"),
+            ("2024-03-01T15:00:00+00:00", "2024-03-01T16:50:00Z"),
+        ]
+    ]
+    get = Mock(return_value=response)
+    monkeypatch.setattr(requests, "get", get)
+
+    assert producer.run_live_stream(0, max_polls=4, touch_heartbeat=False) == 2
+    assert get.call_count == 4
+    assert len(mock_client.messages) == 6
+
+
+@pytest.mark.parametrize(
+    ("configured_interval", "cli_interval", "expected_interval"),
+    [(None, None, 60), ("3600", None, 3600), ("3600", "0", 0)],
+    ids=["legacy-default", "hourly", "cli-override"],
+)
+def test_live_cli_poll_cadence_and_heartbeat(
+    monkeypatch, configured_interval, cli_interval, expected_interval,
+):
+    monkeypatch.setenv("INGESTION_MODE", "live")
+    monkeypatch.setattr("services.producer.app.config._GLOBAL_SETTINGS", None)
+    monkeypatch.delenv("LIVE_POLL_INTERVAL_SECONDS", raising=False)
+    if configured_interval is not None:
+        monkeypatch.setenv("LIVE_POLL_INTERVAL_SECONDS", configured_interval)
+    argv = ["producer", "--limit", "2"]
+    if cli_interval is not None:
+        argv += ["--interval", cli_interval]
+    monkeypatch.setattr("sys.argv", argv)
+
+    elapsed = 0.0
+    poll_times = []
+    heartbeat_times = []
+
+    def sleep(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+
+    def get(*args, **kwargs):
+        poll_times.append(elapsed)
+        return Mock(json=Mock(return_value={"datetime": "2024-03-01T15:00:00Z"}))
+
+    monkeypatch.setattr(producer_module, "time", SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(producer_module, "HEARTBEAT_PATH", SimpleNamespace(
+        touch=lambda: heartbeat_times.append(elapsed),
+    ))
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(producer_module, "StreamProducer", lambda settings: StreamProducer(
+        settings=settings, producer_client=MockKafkaProducer(),
+    ))
+
+    producer_module.main()
+
+    assert poll_times == [0, expected_interval]
+    assert elapsed == expected_interval
+    assert heartbeat_times[0] == 0
+    assert heartbeat_times[-1] == expected_interval
+    assert max(end - start for start, end in zip(heartbeat_times, heartbeat_times[1:])) <= 60

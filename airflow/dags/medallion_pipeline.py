@@ -2,6 +2,7 @@
 Bronze -> Silver (Cleanse & Quarantine) -> Gold (Marts & Features) -> Data Quality Gate -> Postgres Serving.
 """
 from datetime import datetime, timedelta
+import os
 from airflow.decorators import dag, task
 from utils.alert import on_failure_callback
 from utils.bronze import check_bronze_landing
@@ -51,6 +52,8 @@ def medallion_pipeline():
 
     @task(task_id="publish_to_postgres")
     def task_publish_postgres(**context):
+        if os.getenv("PUBLISH_POSTGRES", "true").lower() == "false":
+            return {"status": "skipped", "reason": "PUBLISH_POSTGRES=false"}
         dag_id = str(context["dag"].dag_id)
         run_id = str(context.get("run_id", "manual_run"))
         return publish_gold_to_postgres(dag_id=dag_id, run_id=run_id)

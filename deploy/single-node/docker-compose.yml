@@ -1,0 +1,548 @@
+name: energy-intel-single-node
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-storage-env: &storage-env
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:-pipeline}
+  MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?set MINIO_APP_SECRET_KEY in .env}
+  LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+
+x-electricity-bronze-env: &electricity-bronze-env
+  BRONZE_PREFIX: bronze/batch/electricity
+  BRONZE_STREAM_PREFIX: bronze/stream/electricity
+
+x-electricity-env: &electricity-env
+  TZ: ${TZ:-UTC}
+  ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
+  ELECTRICITY_MAPS_BASE_URL: ${ELECTRICITY_MAPS_BASE_URL:-https://api.electricitymaps.com/v3}
+  ELECTRICITY_MAPS_ZONE: ${ELECTRICITY_MAPS_ZONE:-ID}
+  ELECTRICITY_MAPS_REPLAY_FILE: ${ELECTRICITY_MAPS_REPLAY_FILE:-data/sample_electricity_maps.csv}
+  ELECTRICITY_MAPS_BATCH_FILE: ${ELECTRICITY_MAPS_BATCH_FILE:-data/batch_raw.json}
+
+x-kafka-env: &kafka-env
+  KAFKA_BOOTSTRAP: kafka:9092
+  KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+  KAFKA_TOPIC_GENERATION: ${KAFKA_TOPIC_GENERATION:-generation}
+  KAFKA_TOPIC_FUEL_GENERATION: ${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}
+  KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-dlq}
+
+x-minio-app-env: &minio-app-env
+  MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:-pipeline}
+  MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?set MINIO_APP_SECRET_KEY in .env}
+
+x-buckets-env: &buckets-env
+  DQ_BUCKET: ${DQ_BUCKET:-dq-reports}
+  QUARANTINE_BUCKET: ${QUARANTINE_BUCKET:-quarantine}
+
+x-mlflow-client-env: &mlflow-client-env
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
+  MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+
+x-serving-db-env: &serving-db-env
+  PG_HOST: postgres-serving
+  PG_PORT: "5432"
+  PG_DB: ${SERVING_DB_NAME:-serving}
+
+x-job-token: &job-token
+  JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN:?set JOB_RUNNER_TOKEN in .env}
+
+x-weather-catalog: &weather-catalog
+  type: bind
+  source: ../../config/weather_cities.json
+  target: /opt/airflow/weather_cities.json
+  read_only: true
+  bind: { create_host_path: false }
+
+x-weather-scripts: &weather-scripts
+  type: bind
+  source: ../../scripts
+  target: /opt/weather
+  read_only: true
+  bind: { create_host_path: false }
+
+x-weather-cities-env: &weather-cities-env
+  WEATHER_CITIES_FILE: /opt/airflow/weather_cities.json
+
+x-airflow: &airflow
+  build: { context: ../../airflow }
+  image: energy-intel/airflow:${IMAGE_TAG:-dev}
+  user: "${AIRFLOW_UID:-50000}:0"
+  restart: unless-stopped
+  logging: *logging
+  environment: &airflow-env
+    <<: [*storage-env, *buckets-env, *job-token, *electricity-bronze-env, *weather-cities-env]
+    TZ: ${TZ:-UTC}
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__WEBSERVER__WORKERS: "2"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?set AIRFLOW_FERNET_KEY in .env}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?set AIRFLOW_SECRET_KEY in .env}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER:-airflow}:${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD in .env}@postgres:5432/${AIRFLOW_DB_NAME:-airflow}
+    BATCH_INGEST_URL: http://batch-ingest:8081
+    TRAINER_URL: http://trainer:8082
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    INFERENCE_URL: http://inference-api:8000
+    BRONZE_BATCH_READER_PREFIX: bronze/batch/electricity
+    KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+    DQ_FAIL_THRESHOLD: ${DQ_FAIL_THRESHOLD:-0.95}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    PUBLISH_POSTGRES: ${PUBLISH_POSTGRES:-true}
+    SERVING_PG_HOST: postgres-serving
+    SERVING_PG_PORT: "5432"
+    SERVING_PG_DB: ${SERVING_DB_NAME:-serving}
+    SERVING_PG_USER: app_writer
+    SERVING_PG_PASSWORD: ${SERVING_WRITER_PASSWORD:?set SERVING_WRITER_PASSWORD in .env}
+  volumes:
+    - ../../airflow/dags:/opt/airflow/dags:ro
+    - ../../airflow/plugins:/opt/airflow/plugins:ro
+    - airflow_logs:/opt/airflow/logs
+    - *weather-catalog
+    - *weather-scripts
+
+x-app-heartbeat: &app-heartbeat
+  test: [CMD-SHELL, "find /tmp/healthy -mmin -3 | grep -q ."]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+# The consumer image already includes requests, boto3, pyarrow and confluent-kafka.
+x-consumer-image: &consumer-image
+  build: { context: ../../services/consumer }
+  image: energy-intel/consumer:${IMAGE_TAG:-dev}
+
+x-weather: &weather
+  <<: *consumer-image
+  logging: *logging
+  environment:
+    <<: [*storage-env, *weather-cities-env]
+    TZ: ${TZ:-UTC}
+    OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1}
+  volumes:
+    - *weather-scripts
+    - *weather-catalog
+    # The weather scripts also look up config relative to their source directory.
+    - <<: *weather-catalog
+      target: /opt/config/weather_cities.json
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-broker-api-versions.sh, --bootstrap-server, "kafka:9092"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    restart: "no"
+    logging: *logging
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment: *kafka-env
+    entrypoint: [/bin/bash, -ec]
+    command:
+      - |
+        for topic in "$$KAFKA_TOPIC_DEMAND" "$$KAFKA_TOPIC_GENERATION" "$$KAFKA_TOPIC_FUEL_GENERATION" "$$KAFKA_TOPIC_DLQ"; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$KAFKA_BOOTSTRAP" \
+            --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+
+  minio:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: [server, /data, --console-address, ":9001"]
+    restart: unless-stopped
+    logging: *logging
+    environment: &minio-root-env
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://127.0.0.1:9000/minio/health/ready || wget -q -O /dev/null http://127.0.0.1:9000/minio/health/ready || mc ready local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+    restart: "no"
+    logging: *logging
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      <<: [*minio-root-env, *minio-app-env, *buckets-env]
+      LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+      MLFLOW_BUCKET: ${MLFLOW_BUCKET:-mlflow-artifacts}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        for bucket in "$$LAKE_BUCKET" "$$DQ_BUCKET" "$$QUARANTINE_BUCKET" "$$MLFLOW_BUCKET"; do
+          mc mb --ignore-existing "local/$$bucket"
+        done
+        mc admin user add local "$$MINIO_APP_ACCESS_KEY" "$$MINIO_APP_SECRET_KEY"
+        mc admin policy attach local readwrite --user "$$MINIO_APP_ACCESS_KEY"
+        mc alias set app http://minio:9000 "$$MINIO_APP_ACCESS_KEY" "$$MINIO_APP_SECRET_KEY"
+        mc ls "app/$$LAKE_BUCKET"
+        mc ls "app/$$MLFLOW_BUCKET"
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER:-airflow}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD in .env}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME:-airflow}
+    volumes:
+      - pg_airflow:/var/lib/postgresql/data
+    healthcheck: &postgres-health
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postgres-mlflow:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${MLFLOW_DB_USER:-mlflow}
+      POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD:?set MLFLOW_DB_PASSWORD in .env}
+      POSTGRES_DB: ${MLFLOW_DB_NAME:-mlflow}
+    volumes:
+      - pg_mlflow:/var/lib/postgresql/data
+    healthcheck: *postgres-health
+
+  mlflow:
+    build: { context: ../../services/mlflow }
+    image: energy-intel/mlflow:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres-mlflow: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_APP_ACCESS_KEY:-pipeline}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_APP_SECRET_KEY:?set MINIO_APP_SECRET_KEY in .env}
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - postgresql://${MLFLOW_DB_USER:-mlflow}:${MLFLOW_DB_PASSWORD:?set MLFLOW_DB_PASSWORD in .env}@postgres-mlflow:5432/${MLFLOW_DB_NAME:-mlflow}
+      - --serve-artifacts
+      - --artifacts-destination
+      - s3://${MLFLOW_BUCKET:-mlflow-artifacts}/
+      - --gunicorn-opts
+      - "--timeout 600 --graceful-timeout 600"
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  trainer:
+    build: { context: ../../services/trainer }
+    image: energy-intel/trainer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      mlflow: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      <<: [*storage-env, *job-token, *mlflow-client-env]
+      TZ: ${TZ:-UTC}
+      PORT: "8082"
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+      HOURLY_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting_hourly_histgb}
+      HOURLY_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
+      HOURLY_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "600"
+      TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70,0.15,0.15}
+      TRAIN_SEED: ${TRAIN_SEED:-42}
+      TREE_ESTIMATORS: ${TREE_ESTIMATORS:-200}
+      RF_MAX_DEPTH: ${RF_MAX_DEPTH:-12}
+      RF_MIN_SAMPLES_LEAF: ${RF_MIN_SAMPLES_LEAF:-10}
+      GB_N_ESTIMATORS: ${GB_N_ESTIMATORS:-200}
+      GB_LEARNING_RATE: ${GB_LEARNING_RATE:-0.05}
+      GB_MAX_DEPTH: ${GB_MAX_DEPTH:-3}
+      GB_WEEKLY_MAX_DEPTH: ${GB_WEEKLY_MAX_DEPTH:-2}
+      WEEKLY_CV_FOLDS: ${WEEKLY_CV_FOLDS:-4}
+      WEEKLY_CV_VALID_WEEKS: ${WEEKLY_CV_VALID_WEEKS:-16}
+      WEEKLY_CV_MIN_TRAIN_WEEKS: ${WEEKLY_CV_MIN_TRAIN_WEEKS:-52}
+      PROMOTION_AUTO: ${PROMOTION_AUTO:-true}
+      PROMOTION_MIN_IMPROVEMENT: ${PROMOTION_MIN_IMPROVEMENT:-0.01}
+      PROMOTION_MAX_MODEL_BYTES: ${PROMOTION_MAX_MODEL_BYTES:-50000000}
+      BATCH_EVAL_HOURS: ${BATCH_EVAL_HOURS:-720}
+      HOURLY_FORECAST_KEY: ${HOURLY_FORECAST_KEY:-gold/marts/demand_forecast_hourly.parquet}
+      BENCHMARK_TREES: ${BENCHMARK_TREES:-200}
+    ports:
+      - "127.0.0.1:${TRAINER_PORT:-8082}:8082"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  postgres-serving:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${SERVING_DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${SERVING_DB_ADMIN_PASSWORD:?set SERVING_DB_ADMIN_PASSWORD in .env}
+      POSTGRES_DB: ${SERVING_DB_NAME:-serving}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD:?set SERVING_WRITER_PASSWORD in .env}
+      SERVING_RO_PASSWORD: ${SERVING_RO_PASSWORD:?set SERVING_RO_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${SERVING_DB_PORT:-5432}:5432"
+    volumes:
+      - pg_serving:/var/lib/postgresql/data
+      - type: bind
+        source: ../../infra/postgres/serving
+        target: /docker-entrypoint-initdb.d
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck: *postgres-health
+
+  inference-api:
+    build: { context: ../../services/inference_api }
+    image: energy-intel/inference-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres-serving: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
+    environment:
+      <<: [*serving-db-env, *mlflow-client-env]
+      TZ: ${TZ:-UTC}
+      PORT: "8000"
+      PG_USER: app_writer
+      PG_PASSWORD: ${SERVING_WRITER_PASSWORD:?set SERVING_WRITER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${INFERENCE_API_PORT:-8000}:8000"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  serving-api:
+    build: { context: ../../services/serving_api }
+    image: energy-intel/serving-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      postgres-serving: { condition: service_healthy }
+    environment:
+      <<: *serving-db-env
+      TZ: ${TZ:-UTC}
+      PORT: "8001"
+      PG_USER: serving_ro
+      PG_PASSWORD: ${SERVING_RO_PASSWORD:?set SERVING_RO_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${SERVING_API_PORT:-8001}:8001"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dashboard:
+    build: { context: ../../services/dashboard }
+    image: energy-intel/dashboard:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      serving-api: { condition: service_healthy }
+      mlflow: { condition: service_healthy }
+    environment:
+      <<: *mlflow-client-env
+      TZ: ${TZ:-UTC}
+      SERVING_API_URL: http://serving-api:8001
+      MLFLOW_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting_hourly_histgb}
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  producer:
+    build: { context: ../../services/producer }
+    image: energy-intel/producer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      <<: [*electricity-env, *kafka-env]
+      INGESTION_MODE: ${PRODUCER_INGESTION_MODE:-live}
+      LIVE_POLL_INTERVAL_SECONDS: ${LIVE_POLL_INTERVAL_SECONDS:-3600}
+      REPLAY_INTERVAL_SECONDS: ${REPLAY_INTERVAL_SECONDS:-2.0}
+    volumes:
+      - ../../data:/srv/data:ro
+      - ../../schemas:/srv/schemas:ro
+    healthcheck: *app-heartbeat
+
+  consumer:
+    <<: *consumer-image
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      <<: [*storage-env, *minio-app-env, *kafka-env, *electricity-bronze-env]
+      TZ: ${TZ:-UTC}
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-grid-consumer}
+      ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES:-180}
+      LOCAL_RAW_DIR: /home/appuser/raw
+      INFERENCE_URL: ${INFERENCE_URL:-}
+    volumes:
+      - stream_raw:/home/appuser
+      - ../../schemas:/srv/schemas:ro
+    healthcheck: *app-heartbeat
+
+  batch-ingest:
+    build: { context: ../../services/batch_ingest }
+    image: energy-intel/batch-ingest:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      minio-init: { condition: service_completed_successfully }
+    environment:
+      <<: [*storage-env, *electricity-env, *electricity-bronze-env, *job-token]
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+      LOCAL_RAW_DIR: /home/appuser/raw
+    ports:
+      - "127.0.0.1:${BATCH_INGEST_PORT:-8081}:8081"
+    volumes:
+      - batch_raw:/home/appuser
+      - ../../data:/srv/data:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  airflow-init:
+    <<: *airflow
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?set AIRFLOW_ADMIN_PASSWORD in .env}
+    command:
+      - bash
+      - -ec
+      - |
+        airflow db migrate
+        users="$$(airflow users list --output json)"
+        if ! python -c 'import json, sys; sys.exit(not any(u["username"] == sys.argv[1] for u in json.loads(sys.argv[2])))' "$$AIRFLOW_ADMIN_USER" "$$users"; then
+          airflow users create --username "$$AIRFLOW_ADMIN_USER" --password "$$AIRFLOW_ADMIN_PASSWORD" \
+            --firstname Admin --lastname User --role Admin --email admin@example.com
+        fi
+
+  airflow-webserver:
+    <<: *airflow
+    command: webserver
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+    ports:
+      - "127.0.0.1:${AIRFLOW_WEB_PORT:-18080}:8080"
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      batch-ingest: { condition: service_healthy }
+      postgres-serving: { condition: service_healthy }
+    healthcheck:
+      test: [CMD-SHELL, 'airflow jobs check --job-type SchedulerJob --hostname "$$HOSTNAME"']
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 45s
+
+  weather-backfill:
+    <<: *weather
+    profiles: [weather-backfill]
+    restart: "no"
+    entrypoint: [python, /opt/weather/weather_backfill.py]
+    depends_on:
+      minio-init: { condition: service_completed_successfully }
+
+  weather-stream:
+    <<: *weather
+    profiles: [weather-stream]
+    restart: unless-stopped
+    entrypoint: [python, /opt/weather/weather_stream.py]
+    command: [--interval-seconds, "${WEATHER_POLL_INTERVAL:-60}"]
+    depends_on:
+      minio-init: { condition: service_completed_successfully }
+
+volumes:
+  kafka_data:
+  minio_data:
+  pg_airflow:
+  airflow_logs:
+  stream_raw:
+  batch_raw:
+  pg_mlflow:
+  pg_serving:

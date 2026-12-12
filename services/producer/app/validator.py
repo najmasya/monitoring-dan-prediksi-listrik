@@ -9,8 +9,7 @@ import jsonschema
 def _find_schemas_dir() -> Path:
     candidates = [
         Path.cwd() / "schemas",
-        Path(__file__).resolve().parents[2] / "schemas",
-        Path(__file__).resolve().parents[3] / "schemas",
+        *(root / "schemas" for root in Path(__file__).resolve().parents[2:4]),
         Path("/srv/schemas"),
         Path("/app/schemas"),
     ]

@@ -54,18 +54,25 @@ class MockKafkaConsumer:
 class MockDLQProducer:
     def __init__(self) -> None:
         self.dlq_messages: list[dict[str, Any]] = []
+        self.delivery_error = None
+        self.pending = []
 
-    def produce(self, topic: str, key: bytes | None = None, value: bytes | None = None) -> None:
+    def produce(self, topic: str, key: bytes | None = None, value: bytes | None = None, on_delivery=None) -> None:
         self.dlq_messages.append({
             "topic": topic,
             "key": key,
             "value": value,
         })
+        if on_delivery:
+            self.pending.append(on_delivery)
 
     def poll(self, timeout: float = 0.0) -> int:
         return 0
 
     def flush(self, timeout: float = 5.0) -> int:
+        for callback in self.pending:
+            callback(self.delivery_error, None)
+        self.pending.clear()
         return 0
 
 
@@ -86,6 +93,7 @@ def consumer_test_env(tmp_path: Path):
     )
     validator = SchemaValidator()
     storage = StreamStorageManager(settings=settings)
+    storage._s3_client = None
     mock_session = MagicMock()
     # Mock successful response from Node D inference
     mock_resp = MagicMock()
@@ -253,3 +261,59 @@ def test_consumer_run_loop_with_limit(consumer_test_env: dict[str, Any]):
     assert total_processed == 2
     assert len(consumer_mock.committed_messages) == 2
     assert consumer_mock.closed is True
+
+
+@pytest.mark.parametrize("load", [-1, float("nan"), float("inf"), float("-inf")])
+def test_invalid_demand_never_forwarded(consumer_test_env, load):
+    env = consumer_test_env
+    dlq = MockDLQProducer()
+    consumer = StreamConsumer(env["settings"], MockKafkaConsumer(), dlq,
+                              storage=env["storage"], http_session=env["session"])
+    event = build_demand_event("ID", "2024-01-01T05:00:00Z", 0)
+    event["data"]["total_load_mw"] = load
+    msg = MockKafkaMessage("demand", json.dumps(event).encode())
+
+    assert consumer.process_message(msg)["reason"] == "schema_validation_error"
+    env["session"].post.assert_not_called()
+    assert not list(env["storage_dir"].rglob("*.json"))
+    # Non-finite source literals are retained as text rather than invalid DLQ JSON.
+    assert json.loads(dlq.dlq_messages[0]["value"])["data"]["failed_stage"] == "schema_validation"
+
+
+@pytest.mark.parametrize("dlq_failure", [None, "broker rejected delivery", "timeout"])
+def test_forwarding_failure_is_recoverable(consumer_test_env, monkeypatch, dlq_failure):
+    env = consumer_test_env
+    monkeypatch.setattr("services.consumer.app.retry.time.sleep", lambda _: None)
+    kafka = MockKafkaConsumer()
+    dlq = MockDLQProducer()
+    dlq.delivery_error = dlq_failure
+
+    def flush(timeout):
+        assert not kafka.committed_messages  # No commit before the delivery report.
+        if dlq_failure == "timeout":
+            return 1
+        return MockDLQProducer.flush(dlq, timeout)
+
+    monkeypatch.setattr(dlq, "flush", flush)
+    consumer = StreamConsumer(env["settings"], kafka, dlq,
+                              storage=env["storage"], http_session=env["session"])
+    env["session"].post.return_value.status_code = 503
+    event = build_demand_event("ID", "2024-01-01T05:00:00Z", 123)
+    msg = MockKafkaMessage("demand", json.dumps(event).encode())
+
+    if dlq_failure:
+        with pytest.raises(RuntimeError, match="delivery unconfirmed"):
+            consumer.process_message(msg)
+        assert kafka.committed_messages == []
+    else:
+        assert consumer.process_message(msg)["reason"] == "inference_forwarding"
+        assert kafka.committed_messages == [msg]
+    assert env["session"].post.call_count == 3
+    data = json.loads(dlq.dlq_messages[0]["value"])["data"]
+    assert data["original_record"] == event
+    assert data["failed_stage"] == "inference_forwarding"
+
+    env["session"].post.return_value.status_code = 200
+    assert consumer.process_message(msg)["forwarded_to_inference"] is True
+    assert consumer.process_message(msg)["status"] == "duplicate"
+    assert env["session"].post.call_count == 4
