@@ -45,7 +45,7 @@ Sistem mendefinisikan 4 topic utama:
 ```
 
 ### 2.1 Topic `demand`
-Menyimpan informasi kebutuhan/beban listrik aktual.
+Menyimpan informasi estimasi kebutuhan/beban listrik dari Electricity Maps (`isEstimated=true`), bukan pengukuran aktual.
 
 * **Kafka Topic**: `demand`
 * **Message Key**: Nilai `zone` (misal: `b"ID"`)

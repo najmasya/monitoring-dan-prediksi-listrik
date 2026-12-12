@@ -1,12 +1,26 @@
+import secrets
+
 from fastapi import FastAPI, Header, HTTPException
 
 from . import config, jobs
+
+
+def _validate_config():
+    token = config.JOB_RUNNER_TOKEN
+    if not token or token == "change-me":
+        raise RuntimeError(
+            "JOB_RUNNER_TOKEN must be set to a non-default value before starting"
+        )
+
+
+_validate_config()
 
 app = FastAPI(title="trainer")
 
 
 def authorize(token):
-    if token != config.JOB_RUNNER_TOKEN:
+    expected = config.JOB_RUNNER_TOKEN
+    if not expected or not token or not secrets.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Invalid or missing X-Token")
 
 
@@ -25,6 +39,12 @@ def train(x_token: str = Header(None, alias="X-Token")):
 def batch_inference(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
     return jobs.batch_inference()
+
+
+@app.post("/hourly-forecast")
+def hourly_forecast(x_token: str = Header(None, alias="X-Token")):
+    authorize(x_token)
+    return jobs.hourly_forecast()
 
 
 @app.post("/daily-train")

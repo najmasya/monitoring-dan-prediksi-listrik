@@ -17,77 +17,101 @@ def champion_version(model_name=None, alias=None):
     return client.get_model_version_by_alias(model_name, alias).version
 
 
-def load_champion(model_name=None, alias=None):
-    model_name = model_name or config.MLFLOW_MODEL_NAME
-    alias = alias or config.MLFLOW_MODEL_ALIAS
-    setup()
-    return mlflow.pyfunc.load_model(f"models:/{model_name}@{alias}")
+def _is_missing_resource(exc):
+    message = str(exc).lower()
+    return (
+        "does not exist" in message
+        or "not found" in message
+        or "could not find" in message
+    )
 
 
-def promote(
-    version,
-    metrics,
-    model_name=None,
-    alias=None,
-    metric_key="rf_mae",
-    baseline_mae=None,
-    min_improvement=0.0,
-):
+def champion_metadata(model_name=None, alias=None):
     client = MlflowClient()
     model_name = model_name or config.MLFLOW_MODEL_NAME
     alias = alias or config.MLFLOW_MODEL_ALIAS
-    current_mae = None
-    has_champion = True
     try:
-        current = client.get_model_version_by_alias(model_name, alias)
-        current_run = client.get_run(current.run_id)
-        current_mae = current_run.data.metrics.get(metric_key)
-    except MlflowException:
-        has_champion = False
-
-    candidate_mae = metrics.get(metric_key)
-    beats_baseline = (
-        baseline_mae is None
-        or candidate_mae is None
-        or candidate_mae <= baseline_mae * (1 - min_improvement)
-    )
-    should_promote = beats_baseline and (
-        not has_champion
-        or (candidate_mae is not None and (current_mae is None or candidate_mae <= current_mae))
-    )
-    if should_promote:
-        client.set_registered_model_alias(model_name, alias, str(version))
-    return should_promote
+        version = client.get_model_version_by_alias(model_name, alias)
+    except MlflowException as exc:
+        if _is_missing_resource(exc):
+            return None
+        raise
+    run = client.get_run(version.run_id)
+    return {
+        "version": str(version.version),
+        "run_id": version.run_id,
+        "tags": dict(run.data.tags or {}),
+        "metrics": dict(run.data.metrics or {}),
+    }
 
 
-def log_run(
-    result,
-    model_name=None,
-    experiment=None,
-    metric_key="rf_mae",
-    alias=None,
-    baseline_mae=None,
-    min_improvement=0.0,
-):
+def log_candidate(result, experiment=None):
     setup(experiment)
-    model_name = model_name or config.MLFLOW_MODEL_NAME
     with mlflow.start_run(run_name=result["run_name"]) as run:
         mlflow.log_params(result["params"])
         mlflow.set_tags(result["tags"])
-        numeric_metrics = {key: value for key, value in result["metrics"].items() if isinstance(value, (int, float))}
+        numeric_metrics = {
+            key: value
+            for key, value in result["metrics"].items()
+            if isinstance(value, (int, float))
+        }
         mlflow.log_metrics(numeric_metrics)
         mlflow.log_dict(result["metrics"], "metrics.json")
+        if result.get("fold_metrics"):
+            mlflow.log_dict(result["fold_metrics"], "fold_metrics.json")
         if result.get("feature_importance") is not None:
-            mlflow.log_text(result["feature_importance"].to_csv(index=False), "feature_importance.csv")
+            mlflow.log_text(
+                result["feature_importance"].to_csv(index=False),
+                "feature_importance.csv",
+            )
         model_info = mlflow.sklearn.log_model(result["model"], artifact_path="model")
-        registered = mlflow.register_model(model_info.model_uri, model_name)
-        promoted = promote(
-            registered.version,
-            result["metrics"],
-            model_name,
-            alias,
-            metric_key,
-            baseline_mae,
-            min_improvement,
+        return run.info.run_id, model_info.model_uri
+
+
+def log_failed_candidate(run_name, tags, params, error, experiment=None):
+    setup(experiment)
+    with mlflow.start_run(run_name=run_name) as run:
+        mlflow.set_tags({**tags, "status": "failed", "error": str(error)})
+        mlflow.log_params(params)
+        return run.info.run_id
+
+
+def register_candidate(model_uri, model_name, alias, tags=None):
+    registered = mlflow.register_model(model_uri, model_name)
+    client = MlflowClient()
+    for key, value in (tags or {}).items():
+        client.set_model_version_tag(model_name, registered.version, key, str(value))
+    client.set_registered_model_alias(model_name, alias, str(registered.version))
+    return str(registered.version)
+
+
+def log_selection(horizon, payload, experiment=None):
+    setup(experiment)
+    with mlflow.start_run(run_name=f"{horizon}_selection_summary") as run:
+        mlflow.set_tags(
+            {
+                "freq": horizon,
+                "selection": "true",
+                "promotion_decision": payload.get("promotion_decision", "unknown"),
+                "target_is_estimated": str(
+                    payload.get("target_provenance", {}).get(
+                        "is_estimated", "unknown"
+                    )
+                ).lower(),
+                "evaluation": payload.get("evaluation", {}).get(
+                    "method", "unknown"
+                ),
+            }
         )
-        return run.info.run_id, registered.version, promoted
+        mlflow.log_dict(payload, "selection_summary.json")
+        winner = payload.get("selected_candidate")
+        if winner:
+            mlflow.set_tag("selected_candidate", winner)
+        return run.info.run_id
+
+
+def load_champion(model_name=None, alias=None):
+    model_name = model_name or config.MLFLOW_MODEL_NAME
+    alias = alias or config.MLFLOW_MODEL_ALIAS
+    mlflow.set_tracking_uri(config.MLFLOW_TRACKING_URI)
+    return mlflow.pyfunc.load_model(f"models:/{model_name}@{alias}")

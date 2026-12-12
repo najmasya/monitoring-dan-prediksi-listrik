@@ -19,11 +19,11 @@ class ElectricityMapsClient:
 
     def _resolve_replay_file(self) -> Path:
         target = self.settings.maps_replay_file
+        resolved = Path(__file__).resolve()
         candidates = [
             Path(target),
             Path.cwd() / target,
-            Path(__file__).resolve().parents[3] / target,
-            Path(__file__).resolve().parents[2] / target,
+            *(p / target for p in resolved.parents),
             Path("/srv") / target,
         ]
         for c in candidates:
@@ -35,11 +35,11 @@ class ElectricityMapsClient:
 
     def _resolve_batch_file(self) -> Path:
         target = self.settings.maps_batch_file
+        resolved = Path(__file__).resolve()
         candidates = [
             Path(target),
             Path.cwd() / target,
-            Path(__file__).resolve().parents[3] / target,
-            Path(__file__).resolve().parents[2] / target,
+            *(p / target for p in resolved.parents),
             Path("/srv") / target,
         ]
         for c in candidates:
