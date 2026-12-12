@@ -10,11 +10,9 @@ def _find_env() -> None:
         from dotenv import load_dotenv
     except ImportError:
         return
-    candidates = [
-        Path.cwd() / ".env",
-        Path(__file__).resolve().parents[2] / ".env",
-        Path(__file__).resolve().parents[3] / ".env",
-    ]
+    candidates = [Path.cwd() / ".env"]
+    for parent in Path(__file__).resolve().parents:
+        candidates.append(parent / ".env")
     for c in candidates:
         if c.exists():
             load_dotenv(c)

@@ -47,7 +47,8 @@ def _verify_db(event_id: str) -> int:
         with psycopg.connect(conninfo) as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT input_record_id, model_version, value, status, predicted_at"
+                    "SELECT input_record_id, model_version, value, status, predicted_at,"
+                    " event_ts, target_ts, input_value, latency_ms, error_message"
                     " FROM stream.fact_prediction WHERE input_record_id = %s"
                     " ORDER BY predicted_at DESC LIMIT 1",
                     (event_id,),

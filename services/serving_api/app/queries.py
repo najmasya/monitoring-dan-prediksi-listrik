@@ -39,6 +39,29 @@ def _pred_filters(ba: str | None) -> tuple[list[str], list[Any]]:
     return [], []
 
 
+def _prediction_filters(
+    ba: str | None,
+    status: str | None,
+    model_version: str | None,
+    start: datetime | None,
+    end: datetime | None,
+) -> tuple[list[str], list[Any]]:
+    clauses, params = _pred_filters(ba)
+    if status:
+        clauses.append("status = %s")
+        params.append(status)
+    if model_version:
+        clauses.append("model_version = %s")
+        params.append(model_version)
+    if start:
+        clauses.append("coalesce(event_ts, predicted_at) >= %s")
+        params.append(start)
+    if end:
+        clauses.append("coalesce(event_ts, predicted_at) <= %s")
+        params.append(end)
+    return clauses, params
+
+
 def demand(ba: str | None, start: datetime | None, end: datetime | None, limit: int) -> list[dict[str, Any]]:
     clauses, params = _range_filters(ba, start, end)
     sql = (
@@ -229,3 +252,236 @@ def metadata() -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def dimensions() -> dict[str, Any]:
+    zones = db.query_all(
+        "SELECT ba, count(*) AS rows, min(ts_utc) AS min_ts, max(ts_utc) AS max_ts"
+        " FROM serving.demand_hourly GROUP BY ba ORDER BY ba"
+    )
+    fuels = db.query_all(
+        "SELECT fuel_type, bool_or(is_renewable) AS is_renewable, count(*) AS rows,"
+        " sum(generation_mwh) AS total_mwh"
+        " FROM serving.generation_mix GROUP BY fuel_type ORDER BY fuel_type"
+    )
+    models = db.query_all(
+        "SELECT model_version AS model, 'stream' AS source, count(*) AS rows,"
+        " min(predicted_at) AS min_ts, max(predicted_at) AS max_ts"
+        " FROM stream.fact_prediction GROUP BY model_version"
+        " UNION ALL"
+        " SELECT model_version AS model, 'batch' AS source, count(*) AS rows,"
+        " min(ts_utc) AS min_ts, max(ts_utc) AS max_ts"
+        " FROM serving.forecast_accuracy GROUP BY model_version"
+        " ORDER BY model"
+    )
+    demand_range = db.query_one(
+        "SELECT min(ts_utc) AS min_ts, max(ts_utc) AS max_ts, count(*) AS rows"
+        " FROM serving.demand_hourly"
+    ) or {}
+    prediction_range = db.query_one(
+        "SELECT min(coalesce(event_ts, predicted_at)) AS min_ts,"
+        " max(coalesce(event_ts, predicted_at)) AS max_ts, count(*) AS rows"
+        " FROM stream.fact_prediction"
+    ) or {}
+    return {
+        "zones": zones,
+        "fuels": fuels,
+        "models": models,
+        "demand_range": demand_range,
+        "prediction_range": prediction_range,
+    }
+
+
+def demand_profile(
+    ba: str | None, start: datetime | None, end: datetime | None
+) -> list[dict[str, Any]]:
+    clauses, params = _range_filters(ba, start, end)
+    clauses.append("demand_mwh IS NOT NULL")
+    sql = (
+        "SELECT extract(hour FROM ts_utc)::int AS hour,"
+        " CASE WHEN extract(isodow FROM ts_utc) >= 6 THEN 'weekend' ELSE 'weekday' END AS day_type,"
+        " count(*) AS n, avg(demand_mwh) AS avg_demand, max(demand_mwh) AS peak_demand,"
+        " min(demand_mwh) AS min_demand"
+        " FROM serving.demand_hourly"
+        f"{_where(clauses)} GROUP BY 1, 2 ORDER BY 1, 2"
+    )
+    return db.query_all(sql, params)
+
+
+def demand_coverage(
+    ba: str | None, start: datetime | None, end: datetime | None
+) -> list[dict[str, Any]]:
+    clauses, params = _range_filters(ba, start, end)
+    filtered = (
+        "SELECT ts_utc FROM serving.demand_hourly"
+        f"{_where(clauses)}"
+    )
+    sql = (
+        "WITH filtered AS (" + filtered + "),"
+        " bounds AS (SELECT min(ts_utc) AS lo, max(ts_utc) AS hi FROM filtered),"
+        " days AS (SELECT generate_series(date_trunc('day', lo), date_trunc('day', hi), interval '1 day') AS day"
+        " FROM bounds WHERE lo IS NOT NULL),"
+        " counts AS (SELECT date_trunc('day', ts_utc) AS day, count(*) AS rows FROM filtered GROUP BY 1)"
+        " SELECT days.day::date AS date, coalesce(counts.rows, 0) AS rows,"
+        " greatest(24 - coalesce(counts.rows, 0), 0) AS missing_hours"
+        " FROM days LEFT JOIN counts USING (day) ORDER BY 1"
+    )
+    return db.query_all(sql, params)
+
+
+def demand_peaks(
+    ba: str | None, start: datetime | None, end: datetime | None, limit: int
+) -> list[dict[str, Any]]:
+    clauses, params = _range_filters(ba, start, end)
+    clauses.append("demand_mwh IS NOT NULL")
+    sql = (
+        "SELECT ts_utc, demand_mwh FROM serving.demand_hourly"
+        f"{_where(clauses)} ORDER BY demand_mwh DESC LIMIT %s"
+    )
+    return db.query_all(sql, (*params, limit))
+
+
+def generation_summary(
+    ba: str | None, start: datetime | None, end: datetime | None
+) -> dict[str, Any]:
+    clauses, params = _range_filters(ba, start, end)
+    fuels = db.query_all(
+        "SELECT fuel_type, bool_or(is_renewable) AS is_renewable,"
+        " sum(generation_mwh) AS total_mwh, avg(generation_mwh) AS avg_mwh, count(*) AS rows"
+        " FROM serving.generation_mix"
+        f"{_where(clauses)} GROUP BY fuel_type ORDER BY total_mwh DESC NULLS LAST",
+        params,
+    )
+    total = sum((row.get("total_mwh") or 0) for row in fuels)
+    renewable = sum((row.get("total_mwh") or 0) for row in fuels if row.get("is_renewable"))
+    return {
+        "fuels": fuels,
+        "total_mwh": total,
+        "renewable_mwh": renewable,
+        "renewable_share": (renewable / total) if total else None,
+    }
+
+
+def generation_share(
+    ba: str | None, start: datetime | None, end: datetime | None, bucket: str
+) -> list[dict[str, Any]]:
+    clauses, params = _range_filters(ba, start, end)
+    sql = (
+        "SELECT date_trunc(%s, ts_utc) AS bucket,"
+        " coalesce(sum(generation_mwh) FILTER (WHERE is_renewable), 0) AS renewable_mwh,"
+        " coalesce(sum(generation_mwh), 0) AS total_mwh"
+        " FROM serving.generation_mix"
+        f"{_where(clauses)} GROUP BY 1 ORDER BY 1"
+    )
+    rows = db.query_all(sql, (bucket, *params))
+    for row in rows:
+        total = row.get("total_mwh") or 0
+        row["renewable_share"] = ((row.get("renewable_mwh") or 0) / total) if total else None
+    return rows
+
+
+def forecast_summary(
+    ba: str | None,
+    start: datetime | None,
+    end: datetime | None,
+    model_version: str | None,
+) -> list[dict[str, Any]]:
+    clauses, params = _range_filters(ba, start, end)
+    if model_version:
+        clauses.append("model_version = %s")
+        params.append(model_version)
+    sql = (
+        "SELECT model_version, count(*) AS n, avg(abs_error) AS mae,"
+        " sqrt(avg(power(actual - predicted, 2))"
+        "      FILTER (WHERE actual IS NOT NULL AND predicted IS NOT NULL)) AS rmse,"
+        " avg(abs_error / nullif(abs(actual), 0)) AS mape,"
+        " avg(2 * abs(predicted - actual) / nullif(abs(actual) + abs(predicted), 0)) AS smape,"
+        " min(ts_utc) AS min_ts, max(ts_utc) AS max_ts"
+        " FROM serving.forecast_accuracy"
+        f"{_where(clauses)} GROUP BY model_version ORDER BY mae ASC NULLS LAST"
+    )
+    return db.query_all(sql, params)
+
+
+def forecast_stream(
+    ba: str | None,
+    start: datetime | None,
+    end: datetime | None,
+    model_version: str | None,
+    status: str | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    clauses, params = _prediction_filters(ba, status, model_version, start, end)
+    sql = (
+        "SELECT p.input_record_id, split_part(p.input_record_id, ':', 2) AS ba,"
+        " p.event_ts, p.target_ts, p.model_version, p.input_value, p.value AS predicted,"
+        " d.demand_mwh AS actual,"
+        " CASE WHEN d.demand_mwh IS NOT NULL AND p.value IS NOT NULL"
+        "      THEN abs(d.demand_mwh - p.value) END AS abs_error,"
+        " p.status, p.predicted_at, p.latency_ms, p.error_message"
+        " FROM stream.fact_prediction p"
+        " LEFT JOIN serving.demand_hourly d"
+        "   ON d.ba = split_part(p.input_record_id, ':', 2) AND d.ts_utc = p.target_ts"
+        f"{_where(clauses)}"
+        " ORDER BY p.target_ts DESC NULLS LAST, p.predicted_at DESC LIMIT %s"
+    )
+    return db.query_all(sql, (*params, limit))
+
+
+def predictions(
+    ba: str | None,
+    status: str | None,
+    model_version: str | None,
+    start: datetime | None,
+    end: datetime | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    clauses, params = _prediction_filters(ba, status, model_version, start, end)
+    sql = (
+        "SELECT input_record_id, model_version, predicted_at, updated_at, event_ts, target_ts,"
+        " input_value, value, status, latency_ms, error_message"
+        " FROM stream.fact_prediction"
+        f"{_where(clauses)} ORDER BY predicted_at DESC LIMIT %s"
+    )
+    return db.query_all(sql, (*params, limit))
+
+
+def predictions_summary(
+    ba: str | None,
+    start: datetime | None,
+    end: datetime | None,
+    model_version: str | None,
+) -> dict[str, Any]:
+    clauses, params = _prediction_filters(ba, None, model_version, start, end)
+    row = db.query_one(
+        "SELECT count(*) AS total,"
+        " count(*) FILTER (WHERE status = 'ok') AS ok,"
+        " count(*) FILTER (WHERE status = 'fallback') AS fallback,"
+        " count(*) FILTER (WHERE status = 'error') AS error,"
+        " percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) AS latency_p50,"
+        " percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS latency_p95,"
+        " max(predicted_at) AS latest"
+        " FROM stream.fact_prediction"
+        f"{_where(clauses)}",
+        params,
+    ) or {}
+    statuses = db.query_all(
+        "SELECT status, count(*) AS rows FROM stream.fact_prediction"
+        f"{_where(clauses)} GROUP BY status ORDER BY status",
+        params,
+    )
+    return {"counts": row, "statuses": statuses}
+
+
+def data_health(ba: str | None) -> dict[str, Any]:
+    latest_lineage = db.query_one(
+        "SELECT id, source, target, dag_id, run_id, row_count, dq_pass, published_at"
+        " FROM meta.lineage ORDER BY published_at DESC LIMIT 1"
+    )
+    catalog_row = db.query_one("SELECT count(*) AS rows FROM meta.catalog") or {}
+    return {
+        "freshness": freshness(ba),
+        "tables": metadata(),
+        "lineage_latest": latest_lineage,
+        "catalog_rows": catalog_row.get("rows", 0),
+    }

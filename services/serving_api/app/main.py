@@ -1,8 +1,8 @@
 """Serving API - Node D (read-only).
 
 Menyajikan data gold marts (dipublish Airflow Node B) dan hasil inference lokal
-dari Postgres serving memakai role ``serving_ro``. Menyediakan 10 query, OpenAPI
-otomatis, validasi tanggal (4xx), dan ``/metrics`` untuk Prometheus.
+dari Postgres serving memakai role ``serving_ro``. Menyediakan endpoint read-only,
+OpenAPI otomatis, validasi tanggal (4xx), dan ``/metrics`` untuk Prometheus.
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ from .schemas import (
     GenerationMixPoint,
     PredictionPoint,
 )
+
+MAX_LIMIT = 100_000
 
 app = FastAPI(
     title="Serving API",
@@ -47,12 +49,48 @@ def health() -> dict[str, Any]:
     return {"status": "ok" if db_ok else "degraded", "service": "serving_api", "db_ok": db_ok}
 
 
+@app.get("/dimensions")
+def get_dimensions() -> dict[str, Any]:
+    return queries.dimensions()
+
+
+@app.get("/demand/profile")
+def get_demand_profile(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.demand_profile(ba, start, end)
+
+
+@app.get("/demand/coverage")
+def get_demand_coverage(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.demand_coverage(ba, start, end)
+
+
+@app.get("/demand/peaks")
+def get_demand_peaks(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    limit: int = Query(10, ge=1, le=100),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.demand_peaks(ba, start, end, limit)
+
+
 @app.get("/demand", response_model=list[DemandPoint])
 def get_demand(
     ba: str = Query("ID", description="Zona / Balancing Authority"),
     start: datetime | None = Query(None, description="ISO 8601, mis. 2024-01-01T00:00:00Z"),
     end: datetime | None = Query(None),
-    limit: int = Query(1000, ge=1, le=10000),
+    limit: int = Query(1000, ge=1, le=MAX_LIMIT),
 ) -> list[dict[str, Any]]:
     _validate_range(start, end)
     return queries.demand(ba, start, end, limit)
@@ -64,10 +102,31 @@ def get_generation_mix(
     start: datetime | None = Query(None),
     end: datetime | None = Query(None),
     fuel_type: str | None = Query(None, description="mis. solar, coal, hydro"),
-    limit: int = Query(1000, ge=1, le=10000),
+    limit: int = Query(1000, ge=1, le=MAX_LIMIT),
 ) -> list[dict[str, Any]]:
     _validate_range(start, end)
     return queries.generation_mix(ba, start, end, fuel_type, limit)
+
+
+@app.get("/generation/summary")
+def get_generation_summary(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+) -> dict[str, Any]:
+    _validate_range(start, end)
+    return queries.generation_summary(ba, start, end)
+
+
+@app.get("/generation/share")
+def get_generation_share(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    bucket: str = Query("hour", pattern="^(hour|day)$"),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.generation_share(ba, start, end, bucket)
 
 
 @app.get("/forecast-accuracy", response_model=list[ForecastAccuracyPoint])
@@ -76,10 +135,63 @@ def get_forecast_accuracy(
     start: datetime | None = Query(None),
     end: datetime | None = Query(None),
     model_version: str | None = Query(None),
-    limit: int = Query(1000, ge=1, le=10000),
+    limit: int = Query(1000, ge=1, le=MAX_LIMIT),
 ) -> list[dict[str, Any]]:
     _validate_range(start, end)
     return queries.forecast_accuracy(ba, start, end, model_version, limit)
+
+
+@app.get("/forecast/summary")
+def get_forecast_summary(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    model_version: str | None = Query(None),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.forecast_summary(ba, start, end, model_version)
+
+
+@app.get("/forecast/stream")
+def get_forecast_stream(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    model_version: str | None = Query(None),
+    status: str | None = Query(None, pattern="^(ok|error|fallback)$"),
+    limit: int = Query(1000, ge=1, le=MAX_LIMIT),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.forecast_stream(ba, start, end, model_version, status, limit)
+
+
+@app.get("/predictions")
+def get_predictions(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    model_version: str | None = Query(None),
+    status: str | None = Query(None, pattern="^(ok|error|fallback)$"),
+    limit: int = Query(200, ge=1, le=MAX_LIMIT),
+) -> list[dict[str, Any]]:
+    _validate_range(start, end)
+    return queries.predictions(ba, status, model_version, start, end, limit)
+
+
+@app.get("/predictions/summary")
+def get_predictions_summary(
+    ba: str = Query("ID"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    model_version: str | None = Query(None),
+) -> dict[str, Any]:
+    _validate_range(start, end)
+    return queries.predictions_summary(ba, start, end, model_version)
+
+
+@app.get("/data/health")
+def get_data_health(ba: str = Query("ID")) -> dict[str, Any]:
+    return queries.data_health(ba)
 
 
 @app.get("/forecast/latest", response_model=list[PredictionPoint])

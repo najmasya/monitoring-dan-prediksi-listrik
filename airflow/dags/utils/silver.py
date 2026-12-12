@@ -14,7 +14,9 @@ def transform_bronze_to_silver(execution_date: str = None) -> dict:
     """
     con = get_duckdb_con()
     
-    files = list_bronze_files()
+    files = list_bronze_files(prefix="bronze/electricity_maps/")
+    if not files:
+        files = [f for f in list_bronze_files() if "/open_meteo/" not in f]
     if not files:
         err = f"Tidak ada berkas di s3://{LAKE_BUCKET}/bronze/!"
         logger.error(err)

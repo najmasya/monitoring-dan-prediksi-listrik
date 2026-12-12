@@ -1,13 +1,14 @@
 """Inference API - Node D (Serve).
 
-Menerima ``POST /predict`` dari consumer Node A (Laptop 1), memuat model
-``demand_forecaster@champion`` dari MLflow Node C (Laptop 3), menulis hasil ke
-``stream.fact_prediction`` di Postgres serving lokal, dan mengekspos ``/metrics``
-untuk Prometheus.
+Menerima ``POST /predict`` dari consumer Node A, memuat model hourly champion
+dari MLflow Node C, membangun fitur dari history demand di Postgres serving,
+lalu menulis hasil ke ``stream.fact_prediction``.
 """
 from __future__ import annotations
 
 import logging
+import time
+from datetime import datetime
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -21,8 +22,8 @@ logger = logging.getLogger("inference_api")
 
 app = FastAPI(
     title="Inference API",
-    description="Node D - memuat model champion dari MLflow Node C dan menulis fact_prediction.",
-    version="1.0.0",
+    description="Node D - model hourly champion dari MLflow Node C dan fact_prediction.",
+    version="2.0.0",
 )
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
@@ -40,6 +41,9 @@ class PredictOut(BaseModel):
     model_version: str
     value: float | None
     status: str
+    event_ts: datetime | None = None
+    target_ts: datetime | None = None
+    latency_ms: float | None = None
 
 
 @app.get("/health")
@@ -51,30 +55,64 @@ def health() -> dict:
         "service": "inference_api",
         "model_loaded": model.is_loaded(),
         "model_version": model.version,
+        "model_version_number": model.version_number,
+        "model_run_id": model.run_id,
+        "target_mode": model.target_mode,
+        "feature_count": len(model.features),
+        "features": model.features,
         "db_ok": db_ok,
     }
 
 
 @app.post("/predict", response_model=PredictOut)
 def predict(payload: PredictIn) -> PredictOut:
-    data = payload.model_dump()
-    value, status, model_version = predictor.predict(data)
+    started = time.perf_counter()
+    result = predictor.predict(payload.model_dump())
+    latency_ms = (time.perf_counter() - started) * 1000
 
     try:
-        db.insert_prediction(payload.event_id, model_version, value, status)
+        db.insert_prediction(
+            payload.event_id,
+            result.model_version,
+            result.value,
+            result.status,
+            event_ts=result.event_ts,
+            target_ts=result.target_ts,
+            input_value=payload.total_load_mw,
+            latency_ms=latency_ms,
+            error_message=result.error,
+        )
     except Exception as exc:  # noqa: BLE001
         logger.error("Gagal menulis stream.fact_prediction untuk %s: %s", payload.event_id, exc)
         raise HTTPException(status_code=503, detail="Gagal menulis fact_prediction") from exc
 
     return PredictOut(
         event_id=payload.event_id,
-        model_version=model_version,
-        value=value,
-        status=status,
+        model_version=result.model_version,
+        value=result.value,
+        status=result.status,
+        event_ts=result.event_ts,
+        target_ts=result.target_ts,
+        latency_ms=latency_ms,
     )
+
+
+@app.post("/weather")
+def ingest_weather(event: dict) -> dict:
+    """Simpan event cuaca stream (national_summary atau weather_telemetry) ke Postgres serving."""
+    stream_type = str(event.get("stream_type") or "")
+    try:
+        if stream_type == "national_summary" or (event.get("data") or {}).get("zone") == "ID":
+            db.insert_weather_national(event)
+            return {"status": "ok", "target": "stream.weather_national", "event_id": event.get("event_id")}
+        db.insert_weather_city(event)
+        return {"status": "ok", "target": "stream.weather_city", "event_id": event.get("event_id")}
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Gagal menulis weather event %s: %s", event.get("event_id"), exc)
+        raise HTTPException(status_code=503, detail="Gagal menulis weather stream") from exc
 
 
 @app.on_event("startup")
 def _on_startup() -> None:
-    logger.info("Startup: memuat model champion dari MLflow Node C...")
+    logger.info("Startup: memuat model hourly champion dari MLflow Node C...")
     get_model().load(force=True)

@@ -6,11 +6,19 @@ CREATE TABLE stream.fact_prediction (
   input_record_id TEXT        NOT NULL,
   model_version   TEXT        NOT NULL,
   predicted_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  event_ts        TIMESTAMPTZ,
+  target_ts       TIMESTAMPTZ,
+  input_value     DOUBLE PRECISION,
   value           DOUBLE PRECISION,
+  latency_ms      DOUBLE PRECISION,
   status          TEXT        NOT NULL CHECK (status IN ('ok','error','fallback')),
+  error_message   TEXT,
   PRIMARY KEY (input_record_id, model_version)
 );
 CREATE INDEX ix_fact_prediction_at ON stream.fact_prediction (predicted_at DESC);
+CREATE INDEX ix_fact_prediction_target ON stream.fact_prediction (target_ts);
+CREATE INDEX ix_fact_prediction_status ON stream.fact_prediction (status);
 
 CREATE TABLE serving.dim_time (
   ts_utc TIMESTAMPTZ PRIMARY KEY, date DATE, hour SMALLINT, dow SMALLINT, is_us_holiday BOOLEAN

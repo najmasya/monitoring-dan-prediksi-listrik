@@ -100,6 +100,10 @@ services:
     environment:
       TZ: ${TZ}
       SERVING_API_URL: http://serving-api:8001
+      MLFLOW_TRACKING_URI: http://${NODE_C_TS_IP:?isi NODE_C_TS_IP}:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_forecaster}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion}
+      MLFLOW_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8501/_stcore/health\",timeout=3)"]
       interval: 20s

@@ -1,0 +1,576 @@
+# Unified Single-Laptop Setup (Node A + B + C + D)
+# Jalankan: make up   atau   docker compose --env-file .env up -d --build
+name: energy-intel-local
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-minio-env: &minio-env
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+  MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+  LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+
+x-airflow-common: &airflow-common
+  build:
+    context: ./airflow
+  image: energy-intel/airflow:${IMAGE_TAG:-dev}
+  restart: unless-stopped
+  logging: *logging
+  networks: [net]
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment: &airflow-env
+    TZ: ${TZ:-UTC}
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres:5432/${AIRFLOW_DB_NAME}
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+    MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+    LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+    DQ_BUCKET: ${DQ_BUCKET:-dq-reports}
+    QUARANTINE_BUCKET: ${QUARANTINE_BUCKET:-quarantine}
+    DQ_FAIL_THRESHOLD: ${DQ_FAIL_THRESHOLD:-0.95}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+    BATCH_INGEST_URL: http://batch-ingest:8081
+    TRAINER_URL: http://trainer:8082
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    INFERENCE_URL: http://inference-api:8000
+    SERVING_PG_HOST: postgres-serving
+    SERVING_PG_PORT: "5432"
+    SERVING_PG_DB: ${SERVING_DB_NAME}
+    SERVING_PG_USER: app_writer
+    SERVING_PG_PASSWORD: ${SERVING_WRITER_PASSWORD}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/plugins:/opt/airflow/plugins
+    - airflow_logs:/opt/airflow/logs
+
+networks:
+  net:
+    name: energy-intel
+
+volumes:
+  kafka_data:
+  pg_airflow:
+  minio_data:
+  airflow_logs:
+  pg_mlflow:
+  pg_serving:
+
+services:
+  # =========================================================================
+  # Storage & Orchestration (ex-Node B)
+  # =========================================================================
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB_NAME}
+    volumes:
+      - pg_airflow:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || wget -q -O - http://127.0.0.1:9000/minio/health/live || mc ready local || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  minio-init:
+    image: docker.io/pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+    restart: "no"
+    networks: [net]
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
+      MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
+      LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+      MLFLOW_BUCKET: ${MLFLOW_BUCKET:-mlflow-artifacts}
+      DQ_BUCKET: ${DQ_BUCKET:-dq-reports}
+      QUARANTINE_BUCKET: ${QUARANTINE_BUCKET:-quarantine}
+    entrypoint: ["/bin/sh", "/init/init-buckets.sh"]
+    volumes:
+      - ./infra/minio/init-buckets.sh:/init/init-buckets.sh:ro
+
+  airflow-init:
+    <<: *airflow-common
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create --username "$${AIRFLOW_ADMIN_USER}" --password "$${AIRFLOW_ADMIN_PASSWORD}" \
+          --firstname Admin --lastname User --role Admin --email admin@example.com || true
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
+
+  # =========================================================================
+  # Serving & Dashboard (ex-Node D)
+  # =========================================================================
+  postgres-serving:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${SERVING_DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${SERVING_DB_ADMIN_PASSWORD}
+      POSTGRES_DB: ${SERVING_DB_NAME}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD}
+      SERVING_RO_PASSWORD: ${SERVING_RO_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_serving:/var/lib/postgresql/data
+      - ./infra/postgres/serving:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # =========================================================================
+  # MLflow & Training (ex-Node C)
+  # =========================================================================
+  postgres-mlflow:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      POSTGRES_USER: ${MLFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${MLFLOW_DB_NAME}
+    volumes:
+      - pg_mlflow:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mlflow:
+    build:
+      context: ./services/mlflow
+    image: energy-intel/mlflow:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-mlflow:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_APP_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_APP_SECRET_KEY}
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://${MLFLOW_DB_USER}:${MLFLOW_DB_PASSWORD}@postgres-mlflow:5432/${MLFLOW_DB_NAME}
+      --serve-artifacts
+      --artifacts-destination s3://${MLFLOW_BUCKET:-mlflow-artifacts}/
+      --gunicorn-opts "--timeout 600 --graceful-timeout 600"
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:5000/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  trainer:
+    build:
+      context: ./services/trainer
+    image: energy-intel/trainer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      <<: *minio-env
+      TZ: ${TZ:-UTC}
+      PORT: "8082"
+      JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "600"
+      TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70,0.15,0.15}
+      TRAIN_SEED: ${TRAIN_SEED:-42}
+      TREE_ESTIMATORS: ${TREE_ESTIMATORS:-200}
+      RF_MAX_DEPTH: ${RF_MAX_DEPTH:-12}
+      RF_MIN_SAMPLES_LEAF: ${RF_MIN_SAMPLES_LEAF:-10}
+      GB_N_ESTIMATORS: ${GB_N_ESTIMATORS:-200}
+      GB_LEARNING_RATE: ${GB_LEARNING_RATE:-0.05}
+      GB_MAX_DEPTH: ${GB_MAX_DEPTH:-3}
+      GB_WEEKLY_MAX_DEPTH: ${GB_WEEKLY_MAX_DEPTH:-2}
+      WEEKLY_CV_FOLDS: ${WEEKLY_CV_FOLDS:-4}
+      WEEKLY_CV_VALID_WEEKS: ${WEEKLY_CV_VALID_WEEKS:-16}
+      WEEKLY_CV_MIN_TRAIN_WEEKS: ${WEEKLY_CV_MIN_TRAIN_WEEKS:-52}
+      PROMOTION_AUTO: ${PROMOTION_AUTO:-true}
+      PROMOTION_MIN_IMPROVEMENT: ${PROMOTION_MIN_IMPROVEMENT:-0.01}
+      PROMOTION_MAX_MODEL_BYTES: ${PROMOTION_MAX_MODEL_BYTES:-50000000}
+      BATCH_EVAL_HOURS: ${BATCH_EVAL_HOURS:-720}
+      HOURLY_FORECAST_KEY: ${HOURLY_FORECAST_KEY:-gold/marts/demand_forecast_hourly.parquet}
+      BENCHMARK_TREES: ${BENCHMARK_TREES:-200}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8082/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  inference-api:
+    build:
+      context: ./services/inference_api
+    image: energy-intel/inference-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-serving:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TZ: ${TZ:-UTC}
+      PORT: "8000"
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+      PG_HOST: postgres-serving
+      PG_DB: ${SERVING_DB_NAME}
+      PG_USER: app_writer
+      PG_PASSWORD: ${SERVING_WRITER_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8000/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  serving-api:
+    build:
+      context: ./services/serving_api
+    image: energy-intel/serving-api:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      postgres-serving:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      TZ: ${TZ:-UTC}
+      PORT: "8001"
+      PG_HOST: postgres-serving
+      PG_DB: ${SERVING_DB_NAME}
+      PG_USER: serving_ro
+      PG_PASSWORD: ${SERVING_RO_PASSWORD}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8001/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dashboard:
+    build:
+      context: ./services/dashboard
+    image: energy-intel/dashboard:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      serving-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      TZ: ${TZ:-UTC}
+      SERVING_API_URL: http://serving-api:8001
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
+      MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+      MLFLOW_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8501/_stcore/health\",timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # =========================================================================
+  # Ingest & Streaming (ex-Node A)
+  # =========================================================================
+  kafka:
+    image: apache/kafka:3.8.0
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,EXTERNAL://127.0.0.1:29092"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_LOG_RETENTION_HOURS: "168"
+    ports:
+      - "127.0.0.1:29092:29092"
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    restart: "no"
+    networks: [net]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        T=/opt/kafka/bin/kafka-topics.sh
+        for topic in "$${KAFKA_TOPIC_DEMAND}" "$${KAFKA_TOPIC_GENERATION}" "$${KAFKA_TOPIC_FUEL_GENERATION}" "national_summary"; do
+          "$$T" --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+        "$$T" --bootstrap-server kafka:9092 --create --if-not-exists \
+          --topic "$${KAFKA_TOPIC_DLQ}" --partitions 1 --replication-factor 1
+
+  producer:
+    build:
+      context: ./services/producer
+    image: energy-intel/producer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: "${TZ:-UTC}"
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
+      ELECTRICITY_MAPS_API_KEY: "${ELECTRICITY_MAPS_API_KEY}"
+      ELECTRICITY_MAPS_BASE_URL: "${ELECTRICITY_MAPS_BASE_URL}"
+      ELECTRICITY_MAPS_ZONE: "${ELECTRICITY_MAPS_ZONE:-ID}"
+      OPENMETEO_LATITUDE: "${OPENMETEO_LATITUDE:--6.2088}"
+      OPENMETEO_LONGITUDE: "${OPENMETEO_LONGITUDE:-106.8456}"
+      OPENMETEO_TIMEZONE: "${OPENMETEO_TIMEZONE:-Asia/Jakarta}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather.}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
+    volumes:
+      - ./data:/srv/data:ro
+      - ./schemas:/srv/schemas:ro
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  multilocation-producer:
+    build:
+      context: ./services/producer
+      dockerfile: Dockerfile.multilocation
+    image: energy-intel/multilocation-producer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: "${TZ:-UTC}"
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather.}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
+      WEATHER_POLL_TIMEOUT: "${WEATHER_POLL_TIMEOUT:-10}"
+      OPEN_METEO_MULTILOCATION_ENABLED: "${OPEN_METEO_MULTILOCATION_ENABLED:-true}"
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q 'multilocation_runner' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    command: ["python", "-m", "app.multilocation_runner", "--verbose"]
+
+  consumer:
+    build:
+      context: ./services/consumer
+    image: energy-intel/consumer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      inference-api:
+        condition: service_healthy
+    environment:
+      <<: *minio-env
+      TZ: "${TZ:-UTC}"
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
+      KAFKA_CONSUMER_GROUP: "${KAFKA_CONSUMER_GROUP:-energy-intel-consumer}"
+      ALLOWED_LATENESS_MINUTES: "${ALLOWED_LATENESS_MINUTES:-60}"
+      INFERENCE_URL: "http://inference-api:8000"
+    volumes:
+      - ./data:/srv/data
+      - ./schemas:/srv/schemas:ro
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  batch-ingest:
+    build:
+      context: ./services/batch_ingest
+    image: energy-intel/batch-ingest:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      <<: *minio-env
+      TZ: "${TZ:-UTC}"
+      PORT: "8081"
+      JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY}
+      ELECTRICITY_MAPS_BASE_URL: ${ELECTRICITY_MAPS_BASE_URL}
+      ELECTRICITY_MAPS_ZONE: ${ELECTRICITY_MAPS_ZONE:-ID}
+      INGESTION_MODE: ${INGESTION_MODE:-replay}
+    volumes:
+      - ./data:/srv/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8081/health', timeout=3).close()"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

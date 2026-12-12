@@ -184,7 +184,9 @@ def run_batch_ingestion(
             filtered.append(r)
         return filtered
 
-    target_datasets = ["demand", "fuel_generation"] if dataset == "all" else [dataset]
+    target_datasets = ["demand", "fuel_generation"] if dataset == "all" else (
+        [] if dataset == "weather" else [dataset]
+    )
     filtered_by_ds: dict[str, list[dict[str, Any]]] = {}
 
     for ds in target_datasets:
@@ -210,28 +212,55 @@ def run_batch_ingestion(
         )
         results[ds] = res
 
-    parquet_rows = _build_bronze_parquet_rows(
-        demand_items=filtered_by_ds.get("demand", []),
-        fuel_items=filtered_by_ds.get("fuel_generation") or filtered_by_ds.get("electricity-mix", []),
-        carbon_items=_filter_dates(carbon_data) if dataset == "all" else filtered_by_ds.get("carbon", []),
-        renewable_items=_filter_dates(renewables_data) if dataset == "all" else filtered_by_ds.get("renewable", []),
-        sample_items=filtered_by_ds.get(dataset, []) if sample_data else [],
-        default_zone=default_zone,
-    )
-    parquet_res = storage.save_bronze_parquet(
-        rows=parquet_rows,
-        batch_id=active_batch_id,
-        source="electricity_maps",
-        explicit_ingest_time=explicit_ingest_time,
-    )
+    parquet_res: dict[str, Any] | None = None
+    if target_datasets:
+        parquet_rows = _build_bronze_parquet_rows(
+            demand_items=filtered_by_ds.get("demand", []),
+            fuel_items=filtered_by_ds.get("fuel_generation") or filtered_by_ds.get("electricity-mix", []),
+            carbon_items=_filter_dates(carbon_data) if dataset == "all" else filtered_by_ds.get("carbon", []),
+            renewable_items=_filter_dates(renewables_data) if dataset == "all" else filtered_by_ds.get("renewable", []),
+            sample_items=filtered_by_ds.get(dataset, []) if sample_data else [],
+            default_zone=default_zone,
+        )
+        parquet_res = storage.save_bronze_parquet(
+            rows=parquet_rows,
+            batch_id=active_batch_id,
+            source="electricity_maps",
+            explicit_ingest_time=explicit_ingest_time,
+        )
+
+    weather_res: dict[str, Any] | None = None
+    if dataset in ("all", "weather"):
+        from .weather_history import extract_electricity_date_range, run_weather_historical_ingestion
+
+        inferred_start, inferred_end = extract_electricity_date_range(
+            filtered_by_ds.get("demand", []) or demand_data,
+            sample_data,
+        )
+        w_start = (start_date[:10] if start_date else None) or inferred_start
+        w_end = (end_date[:10] if end_date else None) or inferred_end
+        if w_start and w_end:
+            try:
+                weather_res = run_weather_historical_ingestion(
+                    start_date=w_start,
+                    end_date=w_end,
+                    batch_id=active_batch_id,
+                    settings=cfg,
+                    storage=storage,
+                )
+                results["weather_hourly"] = weather_res
+            except Exception as exc:
+                logger.warning("Gagal ingest historis Open-Meteo (%s → %s): %s", w_start, w_end, exc)
+                weather_res = {"status": "failed", "error": str(exc), "start_date": w_start, "end_date": w_end}
 
     return {
         "status": "success",
         "batch_id": active_batch_id,
         "datasets_processed": list(results.keys()),
-        "total_rows_ingested": sum(r["row_count"] for r in results.values()),
+        "total_rows_ingested": sum(r.get("row_count", 0) for r in results.values()),
         "results": results,
         "parquet": parquet_res,
+        "weather": weather_res,
     }
 
 @app.get("/health")
@@ -277,7 +306,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="CLI Runner Batch Ingestion & Backfill Laptop 1")
     parser.add_argument("--run", action="store_true", help="Jalankan batch ingest langsung via CLI")
     parser.add_argument("--backfill", action="store_true", help="Jalankan proses backfill rentang tanggal")
-    parser.add_argument("--dataset", default="all", choices=["all", "demand", "fuel_generation", "carbon", "renewable"])
+    parser.add_argument("--dataset", default="all", choices=["all", "demand", "fuel_generation", "carbon", "renewable", "weather"])
     parser.add_argument("--start", default=None, help="Filter tanggal mulai (ISO UTC)")
     parser.add_argument("--end", default=None, help="Filter tanggal akhir (ISO UTC)")
     parser.add_argument("--chunk-days", type=int, default=7, help="Ukuran chunk hari untuk backfill")

@@ -73,6 +73,8 @@ class StreamConsumer:
                 self.settings.topic_demand,
                 self.settings.topic_generation,
                 self.settings.topic_fuel_generation,
+                "national_summary",
+                r"^weather\..*",
             ]
             logger.info("Subscribing ke topic streaming: %s", topics)
             self.consumer.subscribe(topics)
@@ -209,6 +211,9 @@ class StreamConsumer:
                 self.consumer.commit(msg, asynchronous=False)
             return {"status": "dlq", "reason": "corrupt_json", "error": str(exc)}
 
+        if topic == "national_summary" or topic.startswith("weather."):
+            return self._process_weather_message(topic, event, msg)
+
         valid, err_msg = self.validator.validate_event(topic, event)
         if not valid:
             zone = event.get("partition_key") or event.get("data", {}).get("zone", "UNKNOWN")
@@ -268,6 +273,47 @@ class StreamConsumer:
             "event_id": event.get("event_id"),
             "topic": topic,
             "forwarded_to_inference": forwarded,
+            "storage": storage_result,
+        }
+
+    def _process_weather_message(
+        self,
+        topic: str,
+        event: dict[str, Any],
+        msg: Any,
+    ) -> dict[str, Any]:
+        event_id = event.get("event_id")
+        if event_id and self.dedup.is_duplicate(event_id):
+            self.stats["duplicates_skipped"] += 1
+            if hasattr(self.consumer, "commit"):
+                self.consumer.commit(msg, asynchronous=False)
+            return {"status": "duplicate", "event_id": event_id, "topic": topic}
+
+        storage_result = self.storage.save_stream_event(topic, event)
+
+        forwarded = False
+        url = f"{self.settings.inference_url.rstrip('/')}/weather"
+        try:
+            resp = self.http_session.post(
+                url,
+                json=event,
+                timeout=self.settings.inference_timeout_seconds,
+            )
+            forwarded = resp.status_code in (200, 201)
+            if not forwarded:
+                logger.warning("Inference API /weather mengembalikan status %s", resp.status_code)
+        except Exception as exc:
+            logger.warning("Gagal meneruskan weather event %s ke %s: %s", event_id, url, exc)
+
+        if hasattr(self.consumer, "commit"):
+            self.consumer.commit(msg, asynchronous=False)
+
+        self.stats["processed_ok"] += 1
+        return {
+            "status": "ok",
+            "event_id": event_id,
+            "topic": topic,
+            "forwarded_to_weather_db": forwarded,
             "storage": storage_result,
         }
 

@@ -1,66 +1,198 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+import math
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .model import ChampionModel, get_model
+import pandas as pd
+
+from . import db
+from .model import DEFAULT_FEATURES, ChampionModel, get_model
 
 logger = logging.getLogger("inference_api.predictor")
 
 NAIVE_VERSION = "naive-persistence"
+_EVENT_TIME_RE = re.compile(
+    r"^(?P<date>\d{4}-\d{2}-\d{2})T(?P<hour>\d{2})-(?P<minute>\d{2})-(?P<second>\d{2})Z$"
+)
 
 
-def _build_features(payload: dict[str, Any]) -> dict[str, Any]:
-    """Bangun fitur minimal dari payload consumer.
+@dataclass
+class Prediction:
+    value: float | None
+    status: str
+    model_version: str
+    event_ts: datetime | None
+    target_ts: datetime | None
+    error: str | None = None
 
-    Payload dari Node A hanya berisi ``event_id, datetime, total_load_mw, zone``.
-    Fitur lag/bauran pembangkit belum tersedia di payload sehingga strategi
-    prediksi untuk sementara memakai nilai ``total_load_mw`` terakhir (naive
-    persistence). Fungsi ini sengaja dipisah agar mudah diganti nanti.
-    """
-    raw_dt = payload.get("datetime")
-    hour: int | None = None
-    day_of_week: int | None = None
-    if isinstance(raw_dt, str):
+
+def parse_event_time(payload: dict[str, Any]) -> datetime | None:
+    raw = payload.get("datetime")
+    parsed: datetime | None = None
+    if isinstance(raw, str) and raw.strip():
         try:
-            parsed = datetime.fromisoformat(raw_dt.replace("Z", "+00:00"))
-            hour = parsed.hour
-            day_of_week = parsed.weekday()
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:
-            pass
+            parsed = None
+    if parsed is None:
+        event_id = payload.get("event_id")
+        if isinstance(event_id, str):
+            token = event_id.split(":")[-1]
+            match = _EVENT_TIME_RE.match(token)
+            if match:
+                parsed = datetime.fromisoformat(
+                    f"{match.group('date')}T{match.group('hour')}:"
+                    f"{match.group('minute')}:{match.group('second')}+00:00"
+                )
+    if parsed is None:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
 
-    return {
-        "datetime": raw_dt,
-        "hour": hour,
-        "day_of_week": day_of_week,
-        "total_load_mw": payload.get("total_load_mw"),
-        "zone": payload.get("zone"),
+
+def _series_from_history(
+    history: list[tuple[datetime, float]],
+    event_ts: datetime,
+    input_value: float | None,
+) -> pd.Series:
+    values: dict[datetime, float] = {}
+    for ts, value in history:
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        values[ts.astimezone(timezone.utc)] = float(value)
+    if input_value is not None:
+        values[event_ts] = float(input_value)
+    series = pd.Series(values, dtype="float64").sort_index()
+    if series.empty:
+        series = pd.Series(dtype="float64", index=pd.DatetimeIndex([], tz="UTC"))
+    return series
+
+
+def _feature_row(
+    series: pd.Series,
+    event_ts: datetime,
+    target_ts: datetime,
+) -> tuple[dict[str, float], float | None, float | None]:
+    def at(ts: datetime) -> float:
+        if ts not in series.index:
+            return math.nan
+        value = series.loc[ts]
+        if isinstance(value, pd.Series):
+            value = value.iloc[-1]
+        return float(value) if pd.notna(value) else math.nan
+
+    lag_1h = at(event_ts)
+    window_start = target_ts - timedelta(hours=24)
+    window_end = target_ts - timedelta(hours=1)
+    window = series.loc[(series.index >= window_start) & (series.index <= window_end)].dropna()
+    rolling_mean = float(window.mean()) if not window.empty else math.nan
+    rolling_std = float(window.std(ddof=1)) if len(window) >= 2 else math.nan
+
+    row = {
+        "hour_of_day": float(target_ts.hour),
+        "day_of_week": float(target_ts.weekday()),
+        "is_weekend": float(target_ts.weekday() >= 5),
+        "month": float(target_ts.month),
+        "lag_1h": lag_1h,
+        "lag_2h": at(event_ts - timedelta(hours=1)),
+        "rolling_mean_24h": rolling_mean,
+        "rolling_std_24h": rolling_std,
+        "lag_24h": at(target_ts - timedelta(hours=24)),
+        "lag_168h": at(target_ts - timedelta(hours=168)),
     }
+    return row, lag_1h, at(target_ts - timedelta(hours=24))
 
 
-def predict(
-    payload: dict[str, Any], model: ChampionModel | None = None
-) -> tuple[float | None, str, str]:
-    """Kembalikan ``(value, status, model_version)``.
+def _inverse_target(raw_value: float, target_mode: str, lag_1h: float | None, lag_24h: float | None) -> float:
+    mode = (target_mode or "level").lower()
+    if mode in ("diff", "delta", "diff_1h", "diff_lag1"):
+        if lag_1h is None or not math.isfinite(lag_1h):
+            raise ValueError("lag_1h tidak tersedia untuk inversi diff")
+        return lag_1h + raw_value
+    if mode in ("diff_24h", "diff24", "seasonal_diff", "diff_lag24"):
+        if lag_24h is None or not math.isfinite(lag_24h):
+            raise ValueError("lag_24h tidak tersedia untuk inversi diff_24h")
+        return lag_24h + raw_value
+    return raw_value
 
-    status: ``ok`` bila prediksi dari model champion, ``fallback`` bila memakai
-    naive persistence. Fungsi ini belum memakai fitur lengkap; strategi final
-    menunggu kontrak dengan Node C.
-    """
+
+def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Prediction:
     model = model or get_model()
-    naive_value = payload.get("total_load_mw")
+    event_ts = parse_event_time(payload)
+    target_ts = event_ts + timedelta(hours=1) if event_ts else None
+    input_value = payload.get("total_load_mw")
+    try:
+        input_value = float(input_value) if input_value is not None else None
+    except (TypeError, ValueError):
+        input_value = None
+    zone = str(payload.get("zone") or "ID")
+
+    if event_ts is None or target_ts is None:
+        return Prediction(
+            value=input_value,
+            status="fallback" if input_value is not None else "error",
+            model_version=NAIVE_VERSION,
+            event_ts=None,
+            target_ts=None,
+            error="datetime/event_id tidak valid",
+        )
 
     loaded = model.raw if model.is_loaded() else model.load()
-    if loaded is not None:
-        try:
-            import pandas as pd
+    if loaded is None:
+        return Prediction(
+            value=input_value,
+            status="fallback" if input_value is not None else "error",
+            model_version=NAIVE_VERSION,
+            event_ts=event_ts,
+            target_ts=target_ts,
+            error="model belum tersedia",
+        )
 
-            frame = pd.DataFrame([_build_features(payload)])
-            result = loaded.predict(frame)
-            value = float(result[0])
-            return value, "ok", model.version
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Prediksi model gagal, fallback ke naive persistence: %s", exc)
+    try:
+        history = db.load_demand_history(
+            zone,
+            event_ts,
+            hours=model.settings.model_history_hours,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Gagal memuat history demand: %s", exc)
+        history = []
 
-    return naive_value, "fallback", NAIVE_VERSION
+    series = _series_from_history(history, event_ts, input_value)
+    row, lag_1h, lag_24h = _feature_row(series, event_ts, target_ts)
+    features = model.features or DEFAULT_FEATURES
+    frame = pd.DataFrame([{name: row.get(name, math.nan) for name in features}])
+
+    try:
+        result = loaded.predict(frame)
+        if isinstance(result, pd.DataFrame):
+            raw_value = float(result.iloc[0, 0])
+        elif isinstance(result, pd.Series):
+            raw_value = float(result.iloc[0])
+        else:
+            raw_value = float(result[0])
+        value = _inverse_target(raw_value, model.target_mode, lag_1h, lag_24h)
+        if not math.isfinite(value):
+            raise ValueError("prediksi tidak finite")
+        return Prediction(
+            value=value,
+            status="ok",
+            model_version=model.version,
+            event_ts=event_ts,
+            target_ts=target_ts,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Prediksi model gagal, fallback ke naive persistence: %s", exc)
+        return Prediction(
+            value=input_value,
+            status="fallback" if input_value is not None else "error",
+            model_version=NAIVE_VERSION,
+            event_ts=event_ts,
+            target_ts=target_ts,
+            error=str(exc),
+        )

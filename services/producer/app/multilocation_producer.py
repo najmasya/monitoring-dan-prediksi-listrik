@@ -21,40 +21,130 @@ from .config import Settings, get_settings
 
 logger = logging.getLogger("multilocation_producer")
 
-# Indonesia Major Cities for National Grid Representation
+# Indonesia 13 Regional Representative Cities weighted by BPS 2024 distributed electricity (306,219.42 GWh, sum = 1.0000)
 INDONESIA_LOCATIONS = {
+    # Jawa & Bali (71.33%)
     "jakarta": {
         "name": "Jakarta",
+        "region": "Jawa & Bali",
         "latitude": -6.2088,
         "longitude": 106.8456,
-        "weight": 0.40,  # 40% national contribution
+        "weight": 0.2174,
         "timezone": "Asia/Jakarta",
-        "description": "National capital, largest electricity demand"
+        "description": "DKI Jakarta & Banten (66,594.84 GWh)",
+    },
+    "bandung": {
+        "name": "Bandung",
+        "region": "Jawa & Bali",
+        "latitude": -6.9175,
+        "longitude": 107.6191,
+        "weight": 0.2013,
+        "timezone": "Asia/Jakarta",
+        "description": "Jawa Barat (61,637.47 GWh)",
     },
     "surabaya": {
         "name": "Surabaya",
+        "region": "Jawa & Bali",
         "latitude": -7.2575,
         "longitude": 112.7521,
-        "weight": 0.25,  # 25% national contribution
+        "weight": 0.1447,
         "timezone": "Asia/Jakarta",
-        "description": "East Java industrial hub"
+        "description": "Jawa Timur (44,311.84 GWh)",
     },
+    "semarang": {
+        "name": "Semarang",
+        "region": "Jawa & Bali",
+        "latitude": -6.9667,
+        "longitude": 110.4167,
+        "weight": 0.1120,
+        "timezone": "Asia/Jakarta",
+        "description": "Jawa Tengah & DI Yogyakarta (34,282.61 GWh)",
+    },
+    "denpasar": {
+        "name": "Denpasar",
+        "region": "Jawa & Bali",
+        "latitude": -8.6705,
+        "longitude": 115.2126,
+        "weight": 0.0379,
+        "timezone": "Asia/Makassar",
+        "description": "Bali, NTB, NTT (11,608.63 GWh)",
+    },
+    # Sumatra (17.05%)
     "medan": {
         "name": "Medan",
+        "region": "Sumatra",
         "latitude": 3.5952,
         "longitude": 98.6722,
-        "weight": 0.20,  # 20% national contribution
+        "weight": 0.1122,
         "timezone": "Asia/Jakarta",
-        "description": "Sumatra regional center"
+        "description": "Aceh, Sumut, Sumbar, Riau, Kepri (34,366.27 GWh)",
     },
+    "palembang": {
+        "name": "Palembang",
+        "region": "Sumatra",
+        "latitude": -2.9761,
+        "longitude": 104.7754,
+        "weight": 0.0583,
+        "timezone": "Asia/Jakarta",
+        "description": "Jambi, Sumsel, Bengkulu, Lampung, Babel (17,851.47 GWh)",
+    },
+    # Kalimantan (5.14%)
+    "balikpapan": {
+        "name": "Balikpapan",
+        "region": "Kalimantan",
+        "latitude": -1.2379,
+        "longitude": 116.8529,
+        "weight": 0.0333,
+        "timezone": "Asia/Makassar",
+        "description": "Kalsel, Kaltim, Kaltara (10,187.15 GWh)",
+    },
+    "pontianak": {
+        "name": "Pontianak",
+        "region": "Kalimantan",
+        "latitude": -0.0263,
+        "longitude": 109.3425,
+        "weight": 0.0181,
+        "timezone": "Asia/Jakarta",
+        "description": "Kalbar & Kalteng (5,538.63 GWh)",
+    },
+    # Sulawesi (5.12%)
     "makassar": {
         "name": "Makassar",
+        "region": "Sulawesi",
         "latitude": -5.1477,
         "longitude": 119.4327,
-        "weight": 0.15,  # 15% national contribution
-        "timezone": "Asia/Jakarta",
-        "description": "Eastern Indonesia gateway"
-    }
+        "weight": 0.0357,
+        "timezone": "Asia/Makassar",
+        "description": "Sulsel, Sultra, Sulbar (10,917.52 GWh)",
+    },
+    "manado": {
+        "name": "Manado",
+        "region": "Sulawesi",
+        "latitude": 1.4748,
+        "longitude": 124.8421,
+        "weight": 0.0155,
+        "timezone": "Asia/Makassar",
+        "description": "Sulut, Sulteng, Gorontalo (4,739.74 GWh)",
+    },
+    # Maluku & Papua (1.36%)
+    "ambon": {
+        "name": "Ambon",
+        "region": "Maluku & Papua",
+        "latitude": -3.6954,
+        "longitude": 128.1814,
+        "weight": 0.0066,
+        "timezone": "Asia/Jayapura",
+        "description": "Maluku & Maluku Utara (2,026.72 GWh)",
+    },
+    "jayapura": {
+        "name": "Jayapura",
+        "region": "Maluku & Papua",
+        "latitude": -2.5916,
+        "longitude": 140.6690,
+        "weight": 0.0070,
+        "timezone": "Asia/Jayapura",
+        "description": "Papua & Papua Barat (2,156.53 GWh)",
+    },
 }
 
 @dataclass
@@ -137,20 +227,56 @@ class OpenMeteoMultiLocationClient:
         self.settings = get_settings()
         
     def fetch_all_locations(self) -> Dict[str, Optional[WeatherMetrics]]:
-        """
-        Fetch weather data for all 4 locations in parallel.
-        Uses Open Meteo's multi-location request capability.
-        """
+        """Fetch weather data for all Indonesian locations using Open-Meteo multi-coordinate batching."""
+        loc_items = list(INDONESIA_LOCATIONS.items())
+        latitudes = ",".join(str(loc["latitude"]) for _, loc in loc_items)
+        longitudes = ",".join(str(loc["longitude"]) for _, loc in loc_items)
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        try:
+            params = {
+                "latitude": latitudes,
+                "longitude": longitudes,
+                "current": (
+                    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+                    "shortwave_radiation,cloud_cover,wind_speed_10m,"
+                    "precipitation,weather_code,is_day"
+                ),
+                "timezone": "UTC",
+                "forecast_days": 1,
+            }
+            response = requests.get(self.BASE_URL, params=params, timeout=15)
+            response.raise_for_status()
+            payload = response.json()
+            entries = payload if isinstance(payload, list) else [payload]
+
+            if len(entries) == len(loc_items):
+                results: Dict[str, Optional[WeatherMetrics]] = {}
+                for (loc_id, _), entry in zip(loc_items, entries):
+                    current = entry.get("current", {}) if isinstance(entry, dict) else {}
+                    results[loc_id] = WeatherMetrics(
+                        location=loc_id,
+                        timestamp=now_iso,
+                        temperature_2m=float(current.get("temperature_2m", 0.0) or 0.0),
+                        apparent_temperature=float(current.get("apparent_temperature", 0.0) or 0.0),
+                        relative_humidity_2m=float(current.get("relative_humidity_2m", 0.0) or 0.0),
+                        shortwave_radiation=float(current.get("shortwave_radiation", 0.0) or 0.0),
+                        cloud_cover=float(current.get("cloud_cover", 0.0) or 0.0),
+                        wind_speed_10m=float(current.get("wind_speed_10m", 0.0) or 0.0),
+                        precipitation=float(current.get("precipitation", 0.0) or 0.0),
+                        weather_code=int(current.get("weather_code", 0) or 0),
+                        is_day=bool(current.get("is_day", 1)),
+                    )
+                return results
+        except Exception as exc:
+            logger.warning("Batch multi-coordinate fetch failed (%s), falling back to per-city requests", exc)
+
         results = {}
-        
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            # Submit all location fetches
+        with ThreadPoolExecutor(max_workers=6) as executor:
             future_to_location = {
                 executor.submit(self._fetch_single_location, loc_id, loc_data): loc_id
-                for loc_id, loc_data in INDONESIA_LOCATIONS.items()
+                for loc_id, loc_data in loc_items
             }
-            
-            # Collect results
             for future in as_completed(future_to_location):
                 loc_id = future_to_location[future]
                 try:
@@ -159,7 +285,7 @@ class OpenMeteoMultiLocationClient:
                 except Exception as e:
                     logger.error(f"Failed to fetch weather for {loc_id}: {e}")
                     results[loc_id] = None
-                    
+
         return results
     
     def _fetch_single_location(self, location_id: str, location_data: Dict) -> Optional[WeatherMetrics]:
@@ -203,50 +329,47 @@ class OpenMeteoMultiLocationClient:
             return None
     
     def calculate_national_weather_factor(self, weather_data: Dict[str, Optional[WeatherMetrics]]) -> float:
-        """
-        Calculate national weather impact factor based on weighted contributions.
-        
-        Formula: Σ(location_weather_factor × location_weight)
-        """
+        """Calculate normalized national weather impact factor based on weighted contributions."""
         if not weather_data:
-            return 1.0  # Default neutral factor
-            
-        national_factor = 0.0
-        valid_locations = 0
-        
-        for loc_id, metrics in weather_data.items():
-            if metrics is None:
-                continue
-                
-            location_weight = INDONESIA_LOCATIONS[loc_id]["weight"]
-            location_factor = metrics.weather_factor
-            
-            national_factor += location_factor * location_weight
-            valid_locations += 1
-            
-        # If no valid data, return neutral
-        if valid_locations == 0:
             return 1.0
-            
-        return round(national_factor, 3)
-    
+
+        national_factor = 0.0
+        total_weight = 0.0
+
+        for loc_id, metrics in weather_data.items():
+            if metrics is None or loc_id not in INDONESIA_LOCATIONS:
+                continue
+            weight = INDONESIA_LOCATIONS[loc_id]["weight"]
+            national_factor += metrics.weather_factor * weight
+            total_weight += weight
+
+        if total_weight == 0.0:
+            return 1.0
+
+        return round(national_factor / total_weight, 3)
+
     def get_renewable_potential(self, weather_data: Dict[str, Optional[WeatherMetrics]]) -> Dict[str, float]:
-        """Calculate renewable energy potential across locations."""
+        """Calculate normalized renewable energy potential across Indonesian locations."""
         solar_total = 0.0
         wind_total = 0.0
-        
+        total_weight = 0.0
+
         for loc_id, metrics in weather_data.items():
-            if metrics is None:
+            if metrics is None or loc_id not in INDONESIA_LOCATIONS:
                 continue
-                
-            location_weight = INDONESIA_LOCATIONS[loc_id]["weight"]
-            solar_total += metrics.solar_potential * location_weight
-            wind_total += metrics.wind_potential * location_weight
-            
+            weight = INDONESIA_LOCATIONS[loc_id]["weight"]
+            solar_total += metrics.solar_potential * weight
+            wind_total += metrics.wind_potential * weight
+            total_weight += weight
+
+        if total_weight > 0.0:
+            solar_total /= total_weight
+            wind_total /= total_weight
+
         return {
             "solar_potential": round(solar_total, 3),
             "wind_potential": round(wind_total, 3),
-            "total_renewable_potential": round(solar_total + wind_total, 3)
+            "total_renewable_potential": round(solar_total + wind_total, 3),
         }
 
 
@@ -310,55 +433,70 @@ class MultiLocationProducer:
             }
         }
     
-    def build_national_summary_event(self, 
+    def build_national_summary_event(self,
                                     weather_data: Dict[str, Optional[WeatherMetrics]],
                                     national_factor: float,
                                     renewable_potential: Dict[str, float]) -> Dict[str, Any]:
-        """Build national summary event for enhanced demand forecasting."""
+        """Build national summary event aggregating all Indonesian cities into zone ID."""
         event_id = f"national:summary:{int(time.time() * 1000)}"
-        
-        # Count successful locations
         successful_locations = [loc for loc, data in weather_data.items() if data is not None]
-        
-        # Calculate average metrics
-        avg_temperature = 0.0
-        avg_humidity = 0.0
+
+        totals = {
+            "temperature_2m": 0.0,
+            "apparent_temperature": 0.0,
+            "relative_humidity_2m": 0.0,
+            "shortwave_radiation": 0.0,
+            "cloud_cover": 0.0,
+            "wind_speed_10m": 0.0,
+            "precipitation": 0.0,
+        }
         total_weight = 0.0
-        
+
         for loc_id, metrics in weather_data.items():
-            if metrics is None:
+            if metrics is None or loc_id not in INDONESIA_LOCATIONS:
                 continue
-                
             weight = INDONESIA_LOCATIONS[loc_id]["weight"]
-            avg_temperature += metrics.temperature_2m * weight
-            avg_humidity += metrics.relative_humidity_2m * weight
+            totals["temperature_2m"] += metrics.temperature_2m * weight
+            totals["apparent_temperature"] += metrics.apparent_temperature * weight
+            totals["relative_humidity_2m"] += metrics.relative_humidity_2m * weight
+            totals["shortwave_radiation"] += metrics.shortwave_radiation * weight
+            totals["cloud_cover"] += metrics.cloud_cover * weight
+            totals["wind_speed_10m"] += metrics.wind_speed_10m * weight
+            totals["precipitation"] += metrics.precipitation * weight
             total_weight += weight
-        
+
         if total_weight > 0:
-            avg_temperature = round(avg_temperature / total_weight, 1)
-            avg_humidity = round(avg_humidity / total_weight, 1)
-        
+            avgs = {k: round(v / total_weight, 2) for k, v in totals.items()}
+        else:
+            avgs = {k: 0.0 for k in totals}
+
+        now_iso = datetime.now(timezone.utc).isoformat()
         return {
             "event_id": event_id,
-            "event_time": datetime.now(timezone.utc).isoformat(),
+            "event_time": now_iso,
             "payload_version": "2.0.0",
             "source": "open_meteo_multilocation",
-            "partition_key": "ID",  # Indonesia country code
+            "partition_key": "ID",
             "stream_type": "national_summary",
             "data": {
                 "country": "Indonesia",
                 "zone": "ID",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": now_iso,
                 "national_weather_factor": national_factor,
                 "demand_adjustment": f"+{int((national_factor - 1) * 100)}%",
-                "avg_temperature": avg_temperature,
-                "avg_humidity": avg_humidity,
+                "avg_temperature": round(avgs["temperature_2m"], 1),
+                "avg_apparent_temperature": round(avgs["apparent_temperature"], 1),
+                "avg_humidity": round(avgs["relative_humidity_2m"], 1),
+                "avg_shortwave_radiation": avgs["shortwave_radiation"],
+                "avg_cloud_cover": avgs["cloud_cover"],
+                "avg_wind_speed": avgs["wind_speed_10m"],
+                "avg_precipitation": avgs["precipitation"],
                 "successful_locations": successful_locations,
                 "total_locations": len(INDONESIA_LOCATIONS),
                 "success_rate": len(successful_locations) / len(INDONESIA_LOCATIONS),
                 "renewable_potential": renewable_potential,
-                "location_weights": {loc: data["weight"] for loc, data in INDONESIA_LOCATIONS.items()}
-            }
+                "location_weights": {loc: data["weight"] for loc, data in INDONESIA_LOCATIONS.items()},
+            },
         }
     
     def publish_weather_events(self, weather_data: Dict[str, Optional[WeatherMetrics]]):
@@ -447,7 +585,7 @@ class MultiLocationProducer:
         
         logger.info(
             f"Streaming cycle completed: "
-            f"published={published}/4 locations, "
+            f"published={published}/{len(INDONESIA_LOCATIONS)} locations, "
             f"national_factor={national_factor}, "
             f"renewable_potential={renewable_potential['total_renewable_potential']}"
         )

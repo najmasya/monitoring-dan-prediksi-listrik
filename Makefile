@@ -1,11 +1,16 @@
 .RECIPEPREFIX := >
-# Pemakaian:  make up NODE=a   (a|b|c|d)
-NODE ?= a
+# Pemakaian:  make up           (1 laptop / semua service sekaligus)
+#             make up NODE=a    (opsional: jalankan per-node lama a|b|c|d)
+NODE ?= local
 DIR_a := node-a-ingest
 DIR_b := node-b-medallion
 DIR_c := node-c-train
 DIR_d := node-d-serve
+ifeq ($(NODE),local)
+COMPOSE = docker compose --env-file .env -f docker-compose.yml
+else
 COMPOSE = docker compose --env-file .env -f deploy/$(DIR_$(NODE))/docker-compose.yml
+endif
 
 .PHONY: config up down logs ps check-net secrets
 config:     ## validasi compose + env
