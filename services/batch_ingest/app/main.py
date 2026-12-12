@@ -40,6 +40,105 @@ def verify_token(x_token: str | None = Header(None, alias="X-Token")) -> str:
         )
     return x_token
 
+STANDARD_FUELS = (
+    "coal",
+    "gas",
+    "solar",
+    "hydro",
+    "geothermal",
+    "biomass",
+    "wind",
+    "oil",
+    "nuclear",
+    "unknown",
+)
+
+
+def _to_float(val: Any) -> float | None:
+    if val in (None, "", "NaN", "null"):
+        return None
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return None
+
+
+def _build_bronze_parquet_rows(
+    demand_items: list[dict[str, Any]],
+    fuel_items: list[dict[str, Any]],
+    carbon_items: list[dict[str, Any]],
+    renewable_items: list[dict[str, Any]],
+    sample_items: list[dict[str, Any]],
+    default_zone: str,
+) -> list[dict[str, Any]]:
+    """Flatten Electricity Maps raw records into the Bronze Parquet schema expected by Node B silver.py."""
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _entry(dt: str, zone: str) -> dict[str, Any]:
+        key = (dt, zone)
+        if key not in by_key:
+            row: dict[str, Any] = {
+                "datetime": dt,
+                "zone": zone,
+                "total_load_mw": None,
+                "carbonIntensity": None,
+                "renewable_share_pct": None,
+            }
+            for fuel in STANDARD_FUELS:
+                row[f"mix_{fuel}"] = None
+            by_key[key] = row
+        return by_key[key]
+
+    for item in demand_items:
+        dt = item.get("datetime")
+        if not dt:
+            continue
+        zone = str(item.get("zone") or default_zone)
+        row = _entry(dt, zone)
+        row["total_load_mw"] = _to_float(item.get("value") if "value" in item else item.get("total_load_mw"))
+
+    for item in fuel_items:
+        dt = item.get("datetime")
+        if not dt:
+            continue
+        zone = str(item.get("zone") or default_zone)
+        row = _entry(dt, zone)
+        mix = item.get("mix") if isinstance(item.get("mix"), dict) else {}
+        for fuel in STANDARD_FUELS:
+            if fuel in mix:
+                row[f"mix_{fuel}"] = _to_float(mix.get(fuel))
+
+    for item in carbon_items:
+        dt = item.get("datetime")
+        if not dt:
+            continue
+        zone = str(item.get("zone") or default_zone)
+        if (dt, zone) in by_key:
+            by_key[(dt, zone)]["carbonIntensity"] = _to_float(item.get("carbonIntensity"))
+
+    for item in renewable_items:
+        dt = item.get("datetime")
+        if not dt:
+            continue
+        zone = str(item.get("zone") or default_zone)
+        if (dt, zone) in by_key:
+            by_key[(dt, zone)]["renewable_share_pct"] = _to_float(item.get("value"))
+
+    if not by_key and sample_items:
+        for item in sample_items:
+            dt = item.get("datetime")
+            if not dt:
+                continue
+            zone = str(item.get("zone") or default_zone)
+            row = _entry(dt, zone)
+            row["total_load_mw"] = _to_float(item.get("total_load_mw"))
+            for fuel in STANDARD_FUELS:
+                if fuel in item:
+                    row[f"mix_{fuel}"] = _to_float(item.get(fuel))
+
+    return [by_key[k] for k in sorted(by_key.keys())]
+
+
 def run_batch_ingestion(
     dataset: str = "all",
     start_date: str | None = None,
@@ -64,9 +163,12 @@ def run_batch_ingestion(
     active_batch_id = batch_id or f"batch_{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S')}"
 
     demand_data = raw_bundle.get("total-load/past-range", {}).get("data", [])
-    fuel_data = raw_bundle.get("electricity-mix/past-range", {}).get("data", [])
+    fuel_section = raw_bundle.get("electricity-mix/past-range", {})
+    fuel_data = fuel_section.get("data", [])
+    default_zone = str(fuel_section.get("zone") or cfg.maps_zone)
     carbon_data = raw_bundle.get("carbon-intensity/past-range", {}).get("data", [])
     renewables_data = raw_bundle.get("renewable-energy/past-range", {}).get("data", [])
+    sample_data = raw_bundle.get("sample", [])
 
     def _filter_dates(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not start_date and not end_date:
@@ -83,6 +185,7 @@ def run_batch_ingestion(
         return filtered
 
     target_datasets = ["demand", "fuel_generation"] if dataset == "all" else [dataset]
+    filtered_by_ds: dict[str, list[dict[str, Any]]] = {}
 
     for ds in target_datasets:
         if ds == "demand":
@@ -94,8 +197,9 @@ def run_batch_ingestion(
         elif ds == "renewable":
             items = _filter_dates(renewables_data)
         else:
-            items = _filter_dates(raw_bundle.get("sample", []))
+            items = _filter_dates(sample_data)
 
+        filtered_by_ds[ds] = items
         res = storage.save_batch(
             records=items,
             dataset_name=ds,
@@ -106,12 +210,28 @@ def run_batch_ingestion(
         )
         results[ds] = res
 
+    parquet_rows = _build_bronze_parquet_rows(
+        demand_items=filtered_by_ds.get("demand", []),
+        fuel_items=filtered_by_ds.get("fuel_generation") or filtered_by_ds.get("electricity-mix", []),
+        carbon_items=_filter_dates(carbon_data) if dataset == "all" else filtered_by_ds.get("carbon", []),
+        renewable_items=_filter_dates(renewables_data) if dataset == "all" else filtered_by_ds.get("renewable", []),
+        sample_items=filtered_by_ds.get(dataset, []) if sample_data else [],
+        default_zone=default_zone,
+    )
+    parquet_res = storage.save_bronze_parquet(
+        rows=parquet_rows,
+        batch_id=active_batch_id,
+        source="electricity_maps",
+        explicit_ingest_time=explicit_ingest_time,
+    )
+
     return {
         "status": "success",
         "batch_id": active_batch_id,
         "datasets_processed": list(results.keys()),
         "total_rows_ingested": sum(r["row_count"] for r in results.values()),
         "results": results,
+        "parquet": parquet_res,
     }
 
 @app.get("/health")
@@ -157,7 +277,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="CLI Runner Batch Ingestion & Backfill Laptop 1")
     parser.add_argument("--run", action="store_true", help="Jalankan batch ingest langsung via CLI")
     parser.add_argument("--backfill", action="store_true", help="Jalankan proses backfill rentang tanggal")
-    parser.add_argument("--dataset", default="all", choices=["all", "demand", "fuel_generation"])
+    parser.add_argument("--dataset", default="all", choices=["all", "demand", "fuel_generation", "carbon", "renewable"])
     parser.add_argument("--start", default=None, help="Filter tanggal mulai (ISO UTC)")
     parser.add_argument("--end", default=None, help="Filter tanggal akhir (ISO UTC)")
     parser.add_argument("--chunk-days", type=int, default=7, help="Ukuran chunk hari untuk backfill")
