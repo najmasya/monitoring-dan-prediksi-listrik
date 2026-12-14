@@ -30,6 +30,7 @@ class Settings:
     mlflow_model_alias: str = os.getenv("MLFLOW_MODEL_ALIAS", "champion_hourly_histgb")
     model_load_enabled: bool = os.getenv("MODEL_LOAD_ENABLED", "true").lower() in ("1", "true", "yes")
     model_history_hours: int = int(os.getenv("MODEL_HISTORY_HOURS", "220"))
+    weather_model_enabled: bool = os.getenv("WEATHER_MODEL_ENABLED", "false").lower() in ("1", "true", "yes")
 
     pg_host: str = os.getenv("PG_HOST", "postgres-serving")
     pg_port: int = int(os.getenv("PG_PORT", "5432"))

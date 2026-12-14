@@ -353,11 +353,14 @@ services:
       postgres-serving: { condition: service_healthy }
       mlflow: { condition: service_healthy }
     environment:
-      <<: [*serving-db-env, *mlflow-client-env]
+      <<: [*serving-db-env, *mlflow-client-env, *storage-env, *weather-cities-env]
       TZ: ${TZ:-UTC}
       PORT: "8000"
+      WEATHER_MODEL_ENABLED: ${WEATHER_MODEL_ENABLED:-false}
       PG_USER: app_writer
       PG_PASSWORD: ${SERVING_WRITER_PASSWORD:?set SERVING_WRITER_PASSWORD in .env}
+    volumes:
+      - *weather-catalog
     ports:
       - "127.0.0.1:${INFERENCE_API_PORT:-8000}:8000"
     healthcheck:
@@ -442,6 +445,7 @@ services:
       ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES:-180}
       LOCAL_RAW_DIR: /home/appuser/raw
       INFERENCE_URL: ${INFERENCE_URL:-}
+      INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-5}
     volumes:
       - stream_raw:/home/appuser
       - ../../schemas:/srv/schemas:ro

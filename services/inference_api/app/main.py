@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from . import db, predictor
-from .model import get_model
+from .model import get_model, get_weather_model
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("inference_api")
@@ -50,6 +50,7 @@ class PredictOut(BaseModel):
 @app.get("/health")
 def health() -> dict:
     model = get_model()
+    weather_model = get_weather_model()
     db_ok = db.ping()
     return {
         "status": "ok" if (model.is_loaded() and db_ok) else "degraded",
@@ -61,6 +62,9 @@ def health() -> dict:
         "target_mode": model.target_mode,
         "feature_count": len(model.features),
         "features": model.features,
+        "weather_model_enabled": weather_model is not None,
+        "weather_model_loaded": weather_model is not None and weather_model.is_loaded(),
+        "weather_model_version": weather_model.version if weather_model and weather_model.is_loaded() else None,
         "db_ok": db_ok,
     }
 
@@ -130,3 +134,6 @@ def ingest_weather(event: dict) -> dict:
 def _on_startup() -> None:
     logger.info("Startup: memuat model hourly champion dari MLflow Node C...")
     get_model().load(force=True)
+    weather_model = get_weather_model()
+    if weather_model is not None:
+        weather_model.load(force=True)

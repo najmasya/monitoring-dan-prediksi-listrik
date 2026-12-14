@@ -26,6 +26,25 @@ def get_pg_connection():
     )
 
 
+def publish_forecast_test_to_postgres():
+    """Publish the verified test export without changing any live rows."""
+    with get_duckdb_con() as con:
+        rows = con.execute("""
+            SELECT ba, ts_utc, model_version, actual, predicted, abs_error
+            FROM read_parquet(?)
+        """, [f"s3://{LAKE_BUCKET}/gold/marts/forecast_test_accuracy.parquet"]).fetchall()
+    if not rows:
+        raise ValueError("No held-out forecast rows to publish")
+    with get_pg_connection() as conn, conn.cursor() as cur:
+        execute_batch(cur, """
+            INSERT INTO serving.forecast_accuracy (ba, ts_utc, model_version, actual, predicted, abs_error)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (ba, ts_utc, model_version) DO UPDATE SET
+                actual = EXCLUDED.actual, predicted = EXCLUDED.predicted, abs_error = EXCLUDED.abs_error
+        """, rows, page_size=1000)
+    return {"published_test_rows": len(rows)}
+
+
 def publish_gold_to_postgres(dag_id: str, run_id: str) -> dict:
     """Reads Gold Parquet from MinIO and upserts into Postgres Serving tables."""
     con = get_duckdb_con()

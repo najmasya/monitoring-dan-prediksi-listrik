@@ -148,13 +148,13 @@ def renewable_share_chart(df: pd.DataFrame, height: int = 240) -> alt.Chart:
 
 
 def actual_predicted_chart(df: pd.DataFrame, height: int = 300) -> alt.Chart:
-    long = df.dropna(subset=["actual", "predicted"]).melt(
+    long = df.melt(
         id_vars=["ts_utc"],
         value_vars=["actual", "predicted"],
         var_name="series",
         value_name="mw",
-    )
-    chart = alt.Chart(long).mark_line(strokeWidth=2.2).encode(
+    ).dropna(subset=["mw"])
+    chart = alt.Chart(long).mark_line(strokeWidth=2.2, point=True).encode(
         x=alt.X("ts_utc:T", title=None, axis=alt.Axis(format="%d %b %H:%M", labelAngle=0)),
         y=alt.Y("mw:Q", title="MW", scale=alt.Scale(zero=False)),
         color=alt.Color(

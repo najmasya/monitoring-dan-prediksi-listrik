@@ -111,6 +111,18 @@ Verifikasi baris dari **event baru**: `status=ok`, model champion (bukan `naive-
 
 Buka dashboard `http://127.0.0.1:8501`. Pastikan **Serving API** dan **MLflow (C)** tampil Online. Pilih zona `ID`, cek data historis di **Demand Monitoring**, alias di **Models**, dan event, model, serta status prediksi di **Prediction Stream**. Cocokkan filter dengan waktu event UTC. Bila filter dashboard dibatasi rentang demand historis, cek event live yang lebih baru langsung lewat `/predictions`. Grafik actual vs predicted bisa belum tampil walaupun prediksi tersimpan, jika observasi untuk jam target belum tersedia.
 
+### Tampilkan hasil test historis (opsional)
+
+Untuk mengisi **Forecast → Test historis** dengan hasil uji model aktif, jalankan dari root repo:
+
+```powershell
+docker compose @stack build trainer
+docker compose @stack run --rm --no-deps -e OMP_NUM_THREADS=2 trainer python -m app.test_evaluation
+docker compose @stack exec -T -e PYTHONPATH=/opt/airflow/dags airflow-scheduler python -c "from utils.postgres_writer import publish_forecast_test_to_postgres; print(publish_forecast_test_to_postgres())"
+```
+
+Ekspor memakai periode test dan versi dataset yang tercatat di MLflow. Ini tidak mengubah model aktif atau data stream.
+
 ## 7. Buat Gold listrik stream (opsional)
 
 Live mengambil observasi terbaru, bukan mengambil seluruh jam sejak poll sebelumnya. Timestamp sumber dipertahankan; timestamp yang sudah dipublikasikan dilewati selama proses producer berjalan. Data sumber yang belum berubah, API yang gagal, atau downtime dapat meninggalkan jam kosong. Tidak ada backfill jam yang terlewat dari polling ini. Batch historis yang berakhir sebelum event live tidak menyediakan lag di celah tersebut; cek cakupan history sebelum menilai prediksi atau membandingkannya dengan observasi.
@@ -152,8 +164,32 @@ Di UI Airflow, aktifkan lalu picu DAG `weather_demand_to_silver` dengan konfigur
 
 Cuaca live hanya cocok digabung dengan stream listrik yang punya timestamp sepadan; jangan gabungkan cuaca sekarang dengan replay historis. Untuk penelitian historis, gunakan Silver batch. DAG Silver cuaca dijalankan manual dan terpisah dari forwarding inferensi.
 
+### Gabungkan Silver historis dan stream
+
+Setelah Silver batch dan/atau stream tersedia, aktifkan dan trigger DAG `weather_demand_combine_silver`. Gunakan `{"month":"2026-12"}` untuk satu bulan UTC atau `{}` untuk seluruh bulan yang tersedia (kosongkan kolom `month` pada form, jangan ketik `null`). Hasilnya ada di bucket `lake`, pada `silver/combined/weather_demand/zone=ID/month=YYYY-MM/data.parquet`. Cek `rows` dan `partitions` di XCom untuk memastikan file ditulis.
+
+Hasil berisi satu baris per jam UTC yang tersedia. Jika jam bertumpuk, baris dengan beban terisi diprioritaskan, lalu batch jika kedua baris sama-sama terisi atau kosong. Kolom `source` menandai asal baris. Curah hujan batch (`precipitation_hourly`) dan sampel stream (`precipitation_sample`) memiliki kolom cakupan masing-masing karena definisinya berbeda. Rerun mengganti partisi gabungan bulan yang diproses; sumber Silver dan Gold yang ada tidak berubah.
+
 ### Gold untuk penelitian
 
 Aktifkan dan picu DAG `weather_demand_to_gold` dengan `{"month":"2024-01"}` untuk satu bulan UTC atau `{}` untuk semua partisi Silver batch. Hasil ditulis ke `gold/batch/features/weather_demand_hourly/zone=ID/month=YYYY-MM/data.parquet`; rerun mengganti partisi yang sama.
 
 Gold mempertahankan target `total_load_mw` dan cakupan setiap variabel cuaca. Fiturnya mencakup kalender WIB (hari libur publik Indonesia dari `holidays`, tanpa cuti bersama), `heat_above_26c`, lag beban 1/24/168 jam, dan rata-rata 24 jam sebelumnya. Lag membaca partisi sebelumnya bila tersedia; jam yang hilang tidak diisi dengan nol, dan rolling memerlukan 24 nilai beban lengkap. Cuaca pada jam target hanya untuk analisis historis, bukan input prakiraan live.
+
+### Uji model per jam dengan suhu
+
+```powershell
+docker compose @stack build trainer
+docker compose @stack run --rm --no-deps -e OMP_NUM_THREADS=2 trainer python -m app.weather_train --promote
+```
+
+Trainer membandingkan dua HistGB pada baris yang sama. Kandidat cuaca menggunakan suhu regional 12 kota dari tepat 24 jam sebelum jam target UTC (cakupan bobot minimum 80%). Hasil ada di eksperimen MLflow `demand_forecasting_hourly_weather`. Ini evaluasi retrospektif: Gold tidak menyimpan waktu kedatangan data cuaca. Tanpa `--promote`, hasil hanya dicatat ke MLflow. Dengan flag itu, alias terpisah `demand_hourly_weather_forecaster@champion_weather` dibuat atau diperbarui hanya jika MAE mengalahkan baseline tanpa cuaca dan persistence pada validasi serta tes.
+
+Biarkan `WEATHER_MODEL_ENABLED=false` jika tidak ada kandidat yang lolos. Jika alias tersedia, nyalakan `weather-stream` (langkah di atas), set `WEATHER_MODEL_ENABLED=true`, lalu jalankan:
+
+```powershell
+docker compose @stack up -d --no-deps --build inference-api dashboard consumer
+Invoke-RestMethod 'http://127.0.0.1:8000/health'
+```
+
+Pastikan forwarding consumer sudah aktif sesuai langkah 5. Prediksi cuaca baru bisa memakai jam Bronze yang sudah terkumpul (minimal menunggu sampai jam sumber yang dibutuhkan tersedia). Untuk replay, hanya objek yang sudah tersimpan saat event listrik yang boleh dipakai. Jika belum ada suhu yang memenuhi syarat, inferensi tetap memakai model tanpa cuaca dan mencatat alasannya. Kolom **Cuaca** di **Prediction Stream** menunjukkan model yang dipakai per baris. Untuk kembali ke model biasa, set `WEATHER_MODEL_ENABLED=false` dan buat ulang `inference-api`.

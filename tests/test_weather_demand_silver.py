@@ -80,6 +80,50 @@ def weather(city, timestamp, temperature, humidity, precip):
     }
 
 
+def test_combine_batch_and_stream_by_hour(silver, monkeypatch):
+    module, s3 = silver
+    combined = importlib.import_module("utils.weather_demand_combined")
+    monkeypatch.setattr(combined, "get_s3_client", lambda: s3)
+
+    def row(hour, load, *, day=1, month=12):
+        return {
+            "datetime": datetime(2026, month, day, hour, tzinfo=timezone.utc),
+            "zone": "ID", "total_load_mw": load,
+            **{metric: 1.0 for metric in module.METRICS},
+            **{f"{metric}_coverage": 0.5 for metric in module.METRICS},
+        }
+
+    batch = "silver/batch/weather_demand/zone=ID/month=2026-12/data.parquet"
+    stream = "silver/stream/weather_demand/zone=ID/date=2026-12-01/data.parquet"
+    other = "silver/stream/weather_demand/zone=ID/date=2026-11-01/data.parquet"
+    s3.parquet(batch, [row(2, None), row(1, 0)])
+    s3.parquet(stream, [row(3, 30), row(2, 20), row(1, 10)])
+    s3.parquet(other, [row(1, 10, month=11)])
+    inputs = s3.objects.copy()
+
+    result = combined.combine_weather_demand_silver("2026-12")
+    key = f"{combined.TARGET}month=2026-12/data.parquet"
+    assert result["rows"] == 3
+    assert result["partitions"][0]["output"].endswith(key)
+    assert set(s3.reads) == {batch, stream}
+    assert s3.objects == inputs
+    assert set(s3.writes) == {key}
+    rows = s3.output(key).to_pylist()
+    assert [(r["source"], r["total_load_mw"]) for r in rows] == [("batch", 0), ("stream", 20), ("stream", 30)]
+    assert rows[0]["precipitation_hourly_coverage"] == 0.5
+    assert rows[0]["precipitation_sample"] is None
+    assert rows[1]["precipitation_sample_coverage"] == 0.5
+    assert rows[1]["precipitation_hourly"] is None
+
+    assert combined.combine_weather_demand_silver("2026-10") == {"rows": 0, "partitions": []}
+    assert set(s3.writes) == {key}
+    assert [p["month"] for p in combined.combine_weather_demand_silver()["partitions"]] == ["2026-11", "2026-12"]
+
+    s3.parquet(batch, [row(1, 10), row(1, 20)])
+    with pytest.raises(ValueError, match="duplicate Silver hour"):
+        combined.combine_weather_demand_silver("2026-12")
+
+
 def test_batch_partitions_and_coverage(silver):
     module, s3 = silver
     run = "bronze/batch/electricity/batch_parquet/"

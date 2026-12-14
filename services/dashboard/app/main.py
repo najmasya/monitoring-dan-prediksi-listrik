@@ -227,7 +227,7 @@ def render_overview(params: dict, zone: str, dims: dict, ml: dict, health: dict)
     gen = api.api_get("/generation/summary", params)
     pred_summary = api.api_get("/predictions/summary", params)
     demand_df, demand_error = fetch_ts_full("/demand", params)
-    stream_df, stream_error = fetch_ts_full("/forecast/stream", params)
+    stream_df, stream_error = fetch_ts_full("/forecast/stream", params, live=True)
     data_health = api.api_get("/data/health", {"ba": zone})
     stream_valid = stream_df.dropna(subset=["actual", "predicted"]) if not stream_df.empty else pd.DataFrame()
     latest_value = data.last_observation(demand_df, "demand_mwh") if not demand_df.empty else None
@@ -270,12 +270,12 @@ def render_overview(params: dict, zone: str, dims: dict, ml: dict, health: dict)
         with start_panel("Forecast vs Actual", "Stream prediction joined with observed demand", badge("Stream")):
             if stream_error:
                 section_error(f"Gagal memuat stream: {stream_error}")
-            elif stream_df.empty:
-                empty("Belum ada prediksi. Jalankan replay atau kirim event ke inference API.")
-            elif stream_valid.empty:
-                empty("Prediksi sudah masuk, tetapi actual untuk target_ts belum tersedia.")
+            elif stream_df.empty or not stream_df["predicted"].notna().any():
+                empty("Belum ada prediksi pada rentang ini.")
             else:
-                st.altair_chart(charts.actual_predicted_chart(stream_valid, height=280), use_container_width=True)
+                if stream_valid.empty:
+                    st.caption("Prediksi sudah tersedia. Data aktual pada jam target belum masuk.")
+                st.altair_chart(charts.actual_predicted_chart(stream_df, height=280), use_container_width=True)
     with right:
         models_df = ml.get("models_df")
         with start_panel("Model Comparison", "Registry MAE by model", badge("MLflow")):
@@ -482,16 +482,23 @@ def render_generation(params: dict, dims: dict) -> None:
 def render_forecast(params: dict, dims: dict) -> None:
     source = st.radio(
         "Sumber data",
-        ["Stream inference", "Batch accuracy"],
+        ["Test historis", "Stream inference"],
         horizontal=True,
         key="forecast_source",
     )
-    model_options = ["Semua"] + sorted(
-        {str(row.get("model")) for row in dims.get("models", []) if row.get("model")}
+    is_test = source == "Test historis"
+    model_options = sorted(
+        str(row["model"]) for row in dims.get("models", [])
+        if row.get("source") == ("batch" if is_test else "stream")
+        and row.get("model") and (not is_test or str(row["model"]).endswith(" (test)"))
     )
-    if st.session_state.get("forecast_model") not in model_options:
-        st.session_state["forecast_model"] = "Semua"
-    model_choice = st.selectbox("Model version", model_options, key="forecast_model")
+    if is_test and not model_options:
+        empty("Belum ada hasil evaluasi test yang dipublikasikan.")
+        return
+    if not is_test:
+        model_options = ["Semua", *model_options]
+    model_choice = st.selectbox("Model version", model_options,
+                                key="forecast_test_model" if is_test else "forecast_live_model")
     model_param = None if model_choice == "Semua" else model_choice
 
     if source == "Stream inference":
@@ -501,9 +508,10 @@ def render_forecast(params: dict, dims: dict) -> None:
         )
         ts_column = "target_ts"
     else:
+        st.caption("Menampilkan periode test model yang dipilih, terpisah dari filter tanggal live.")
         df, error = fetch_ts_full(
             "/forecast-accuracy",
-            {**params, "model_version": model_param},
+            {"ba": params["ba"], "model_version": model_param},
         )
         ts_column = "ts_utc"
 
@@ -523,10 +531,12 @@ def render_forecast(params: dict, dims: dict) -> None:
                 if source == "Stream inference":
                     empty("Belum ada prediksi pada rentang/filter ini.")
                 else:
-                    empty("Tabel forecast_accuracy masih kosong. Gunakan sumber Stream inference.")
+                    empty("Belum ada hasil test untuk model dan zona ini.")
             else:
                 empty("Prediksi sudah ada, tetapi actual untuk target_ts belum tersedia.")
     else:
+        if is_test:
+            st.caption(f"Periode test (UTC): {valid['ts_utc'].min():%d %b %Y %H:%M} sampai {valid['ts_utc'].max():%d %b %Y %H:%M}")
         errors = (valid["predicted"] - valid["actual"]).abs()
         mae = errors.mean()
         rmse = ((valid["predicted"] - valid["actual"]) ** 2).mean() ** 0.5
@@ -551,8 +561,10 @@ def render_forecast(params: dict, dims: dict) -> None:
             with start_panel("Prediction Scatter", "Points close to the diagonal are accurate", badge("Quality")):
                 st.altair_chart(charts.scatter_actual_predicted(valid, height=340), use_container_width=True)
 
-    summary, summary_error = fetch_df("/forecast/summary", {**params, "model_version": model_param})
-    with start_panel("Batch Accuracy Summary", "Metrics from serving.forecast_accuracy", badge("Batch")):
+    if not is_test:
+        return
+    summary, summary_error = fetch_df("/forecast/summary", {"ba": params["ba"], "model_version": model_param})
+    with start_panel("Test Accuracy Summary", "Metrics for the selected test period", badge("Test")):
         if summary_error:
             section_error(summary_error)
         elif summary.empty:
@@ -632,11 +644,15 @@ def _predictions_body(params: dict, zone: str, status: str, model_param: str | N
                 empty("Belum ada prediksi pada filter ini.")
             else:
                 display = predictions.drop(columns=["updated_at", "ts_utc"], errors="ignore").copy()
+                display["weather_input"] = display["model_version"].eq(
+                    "demand_hourly_weather_forecaster@champion_weather"
+                ).map({True: "Suhu 24 jam lalu", False: "Tidak"})
                 show_table(
                     display,
                     rename={
                         "input_record_id": "Event",
                         "model_version": "Model",
+                        "weather_input": "Cuaca",
                         "predicted_at": "Predicted at",
                         "event_ts": "Event time",
                         "target_ts": "Target time",
@@ -644,7 +660,7 @@ def _predictions_body(params: dict, zone: str, status: str, model_param: str | N
                         "value": "Predicted MW",
                         "status": "Status",
                         "latency_ms": "Latency ms",
-                        "error_message": "Error",
+                        "error_message": "Catatan",
                     },
                     height=280,
                 )

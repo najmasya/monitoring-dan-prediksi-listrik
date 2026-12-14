@@ -10,7 +10,8 @@ from typing import Any
 import pandas as pd
 
 from . import db
-from .model import DEFAULT_FEATURES, ChampionModel, get_model
+from .model import DEFAULT_FEATURES, ChampionModel, get_model, get_weather_model
+from .weather import TEMPERATURE_FEATURE, load_temperature
 
 logger = logging.getLogger("inference_api.predictor")
 
@@ -135,6 +136,22 @@ def _inverse_target(raw_value: float, target_mode: str, lag_1h: float | None, la
     return raw_value
 
 
+def _score(model, loaded, row, lag_1h, lag_24h):
+    features = model.features or DEFAULT_FEATURES
+    frame = pd.DataFrame([{name: row.get(name, math.nan) for name in features}])
+    result = loaded.predict(frame)
+    if isinstance(result, pd.DataFrame):
+        raw_value = float(result.iloc[0, 0])
+    elif isinstance(result, pd.Series):
+        raw_value = float(result.iloc[0])
+    else:
+        raw_value = float(result[0])
+    value = _inverse_target(raw_value, model.target_mode, lag_1h, lag_24h)
+    if not math.isfinite(value):
+        raise ValueError("prediksi tidak finite")
+    return value
+
+
 def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Prediction:
     model = model or get_model()
     event_ts = parse_event_time(payload)
@@ -156,17 +173,6 @@ def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Pred
             error="datetime/event_id tidak valid",
         )
 
-    loaded = model.raw if model.is_loaded() else model.load()
-    if loaded is None:
-        return Prediction(
-            value=input_value,
-            status="fallback" if input_value is not None else "error",
-            model_version=NAIVE_VERSION,
-            event_ts=event_ts,
-            target_ts=target_ts,
-            error="model belum tersedia",
-        )
-
     try:
         history = db.load_demand_history(
             zone,
@@ -179,26 +185,42 @@ def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Pred
 
     series = _series_from_history(history, event_ts, input_value)
     row, lag_1h, lag_24h = _feature_row(series, event_ts, target_ts)
-    features = model.features or DEFAULT_FEATURES
-    frame = pd.DataFrame([{name: row.get(name, math.nan) for name in features}])
+    weather_model = get_weather_model() if zone == "ID" else None
+    weather_note = None
+    if weather_model is not None:
+        try:
+            weather_artifact = weather_model.raw if weather_model.is_loaded() else weather_model.load()
+            if weather_artifact is None:
+                weather_note = "Model cuaca belum tersedia"
+            elif (TEMPERATURE_FEATURE not in weather_model.features
+                  or set(weather_model.features) - (row.keys() | {TEMPERATURE_FEATURE})):
+                weather_note = "Skema fitur model cuaca tidak cocok"
+            else:
+                # Also cap at processing time in case the incoming clock is ahead.
+                cutoff = min(parse_observation_time(payload) or event_ts, datetime.now(timezone.utc))
+                temperature = load_temperature(target_ts, cutoff)
+                if temperature is None or not math.isfinite(temperature):
+                    weather_note = "Cakupan suhu historis tidak mencukupi"
+                else:
+                    value = _score(weather_model, weather_artifact, {**row, TEMPERATURE_FEATURE: temperature},
+                                   lag_1h, lag_24h)
+                    return Prediction(value, "ok", weather_model.version, event_ts, target_ts)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Jalur prediksi cuaca gagal: %s", type(exc).__name__)
+            weather_note = "Pengambilan suhu atau prediksi cuaca gagal"
 
     try:
-        result = loaded.predict(frame)
-        if isinstance(result, pd.DataFrame):
-            raw_value = float(result.iloc[0, 0])
-        elif isinstance(result, pd.Series):
-            raw_value = float(result.iloc[0])
-        else:
-            raw_value = float(result[0])
-        value = _inverse_target(raw_value, model.target_mode, lag_1h, lag_24h)
-        if not math.isfinite(value):
-            raise ValueError("prediksi tidak finite")
+        loaded = model.raw if model.is_loaded() else model.load()
+        if loaded is None or TEMPERATURE_FEATURE in model.features:
+            raise ValueError("model tanpa cuaca belum tersedia")
+        value = _score(model, loaded, row, lag_1h, lag_24h)
         return Prediction(
             value=value,
             status="ok",
             model_version=model.version,
             event_ts=event_ts,
             target_ts=target_ts,
+            error=weather_note,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Prediksi model gagal, fallback ke naive persistence: %s", exc)

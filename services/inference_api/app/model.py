@@ -5,6 +5,8 @@ import json
 import logging
 import threading
 import time
+from dataclasses import replace
+from functools import lru_cache
 from typing import Any
 
 from .config import Settings, get_settings
@@ -155,3 +157,12 @@ def get_model() -> ChampionModel:
     if _GLOBAL_MODEL is None:
         _GLOBAL_MODEL = ChampionModel()
     return _GLOBAL_MODEL
+
+
+@lru_cache(maxsize=1)
+def get_weather_model() -> ChampionModel | None:
+    settings = get_settings()
+    if not settings.weather_model_enabled:
+        return None
+    return ChampionModel(replace(settings, mlflow_model_name="demand_hourly_weather_forecaster",
+                                 mlflow_model_alias="champion_weather"))
