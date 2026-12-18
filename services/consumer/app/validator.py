@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,7 @@ import jsonschema
 def _find_schemas_dir() -> Path:
     candidates = [
         Path.cwd() / "schemas",
-        Path(__file__).resolve().parents[2] / "schemas",
-        Path(__file__).resolve().parents[3] / "schemas",
+        *(root / "schemas" for root in Path(__file__).resolve().parents[2:4]),
         Path("/srv/schemas"),
         Path("/app/schemas"),
     ]
@@ -57,6 +57,13 @@ class SchemaValidator:
         if errors:
             msg = "; ".join(f"{e.path}: {e.message}" for e in errors)
             return False, f"Payload validation error [{topic}]: {msg}"
+        if topic == "demand" and (load := data["total_load_mw"]) is not None:
+            try:
+                valid_load = math.isfinite(load) and load >= 0
+            except OverflowError:
+                valid_load = False
+            if not valid_load:
+                return False, "total_load_mw must be finite and nonnegative"
         return True, None
 
     def validate_event(self, topic: str, event: dict[str, Any]) -> tuple[bool, str | None]:

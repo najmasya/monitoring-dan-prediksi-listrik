@@ -4,3 +4,4 @@ requests==2.32.3
 jsonschema>=4.20.0
 pandas==2.2.3
 pyarrow==18.1.0
+prometheus-client==0.21.1

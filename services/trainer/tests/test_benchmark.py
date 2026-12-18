@@ -45,13 +45,13 @@ def test_daily_features_lags_and_selection():
         {
             "ba": ["ID"] * 40,
             "date": dates,
-            "demand_daily": np.linspace(100.0, 140.0, 40),
+            "avg_demand_mw": np.linspace(100.0, 140.0, 40),
         }
     )
     prepared = features.build_daily_features(frame)
-    assert prepared.loc[7, "lag_7d"] == prepared.loc[0, "demand_daily"]
+    assert prepared.loc[7, "avg_lag_7d"] == prepared.loc[0, "avg_demand_mw"]
     model_frame, columns = features.select_daily_features(prepared)
-    assert "lag_1d" in columns
+    assert "avg_lag_1d" in columns
     assert "trend" not in columns
     assert len(model_frame) > 0
 
@@ -59,7 +59,7 @@ def test_daily_features_lags_and_selection():
 def test_daily_benchmark_helpers(monkeypatch):
     monkeypatch.setattr(benchmark, "FREQ", "daily")
     assert benchmark.target_column() == features.DAILY_TARGET
-    assert benchmark.lag_column() == "lag_1d"
+    assert benchmark.lag_column() == "avg_lag_1d"
     assert benchmark.time_column() == "date"
     names = [name for name, _ in benchmark.candidates(["lag_1d", "lag_7d"])]
     assert names == EXPECTED_CANDIDATES
@@ -68,7 +68,7 @@ def test_daily_benchmark_helpers(monkeypatch):
 def test_weekly_benchmark_helpers(monkeypatch):
     monkeypatch.setattr(benchmark, "FREQ", "weekly")
     assert benchmark.target_column() == features.WEEKLY_TARGET
-    assert benchmark.lag_column() == "lag_1w"
+    assert benchmark.lag_column() == "avg_lag_1w"
     assert benchmark.time_column() == "date"
     names = [name for name, _ in benchmark.candidates(["lag_1w", "lag_4w"])]
     assert names == EXPECTED_CANDIDATES

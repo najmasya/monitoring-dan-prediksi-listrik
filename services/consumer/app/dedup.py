@@ -14,7 +14,7 @@ class DeduplicationFilter:
         self.total_checked = 0
         self.duplicates_detected = 0
 
-    def is_duplicate(self, event_id: str) -> bool:
+    def is_duplicate(self, event_id: str, *, remember: bool = True) -> bool:
 
         self.total_checked += 1
         if event_id in self._cache:
@@ -23,10 +23,15 @@ class DeduplicationFilter:
             logger.info("Event duplikat terdeteksi dan diabaikan: %s", event_id)
             return True
 
+        if remember:
+            self.remember(event_id)
+        return False
+
+    def remember(self, event_id: str) -> None:
         self._cache[event_id] = 1.0
+        self._cache.move_to_end(event_id)
         if len(self._cache) > self.capacity:
             self._cache.popitem(last=False)
-        return False
 
     def clear(self) -> None:
 

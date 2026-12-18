@@ -1,12 +1,15 @@
 """Bronze layer utilities: verify and locate raw landed data in MinIO."""
 import logging
+import os
 from utils.minio_client import get_s3_client, LAKE_BUCKET
 
 logger = logging.getLogger(__name__)
 
 
-def list_bronze_files(prefix: str = "bronze/") -> list[str]:
-    """Lists all files in the Bronze silo of the lake bucket."""
+def list_bronze_files(prefix: str | None = None) -> list[str]:
+    """List electricity inputs for the legacy batch medallion DAG."""
+    if prefix is None:
+        prefix = os.getenv("BRONZE_BATCH_READER_PREFIX", "bronze/").rstrip("/") + "/"
     s3 = get_s3_client()
     paginator = s3.get_paginator("list_objects_v2")
     pages = paginator.paginate(Bucket=LAKE_BUCKET, Prefix=prefix)

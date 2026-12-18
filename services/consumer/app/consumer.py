@@ -38,7 +38,7 @@ class StreamConsumer:
         self.storage = storage or StreamStorageManager(self.settings)
         self.http_session = http_session or requests.Session()
 
-        self.dedup = dedup_filter or DeduplicationFilter(capacity=10000)
+        self.dedup = dedup_filter if dedup_filter is not None else DeduplicationFilter(capacity=10000)
         self.watermark = watermark_tracker or WatermarkTracker(
             allowed_lateness_minutes=self.settings.allowed_lateness_minutes
         )
@@ -124,7 +124,7 @@ class StreamConsumer:
             )
 
         try:
-            resp = call_with_retry(
+            call_with_retry(
                 _do_post,
                 max_retries=3,
                 base_delay=0.2,
@@ -137,8 +137,9 @@ class StreamConsumer:
             return True
         except Exception as exc:
             logger.warning(
-                "Inference API Node D (%s) tidak dapat dihubungi setelah 3 retry: %s (graceful fallback)",
+                "Inference API Node D (%s) gagal untuk event %s setelah proses retry: %s",
                 url,
+                event.get("event_id"),
                 exc,
             )
             return False
@@ -151,6 +152,8 @@ class StreamConsumer:
         target_topic: str | None = None,
         zone: str = "UNKNOWN",
         event_time: str | None = None,
+        *,
+        require_delivery: bool = False,
     ) -> dict[str, Any]:
 
         dlq_event = build_dlq_event(
@@ -162,15 +165,32 @@ class StreamConsumer:
             zone=zone,
             source="stream_consumer_node_a",
         )
-        dlq_bytes = json.dumps(dlq_event, ensure_ascii=False).encode("utf-8")
+        try:
+            dlq_bytes = json.dumps(dlq_event, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except ValueError:
+            # Preserve invalid numbers for diagnostics without emitting invalid JSON.
+            dlq_event["data"]["original_record"] = json.dumps(original_record, ensure_ascii=False)
+            dlq_bytes = json.dumps(dlq_event, ensure_ascii=False, allow_nan=False).encode("utf-8")
         partition_key = str(zone).encode("utf-8")
+
+        delivery_errors = []
+
+        def on_delivery(err: Any, _msg: Any) -> None:
+            delivery_errors.append(err)
 
         self.dlq_producer.produce(
             topic=self.settings.topic_dlq,
             key=partition_key,
             value=dlq_bytes,
+            **({"on_delivery": on_delivery} if require_delivery else {}),
         )
-        self.dlq_producer.poll(0)
+        if require_delivery:
+            pending = self.dlq_producer.flush(timeout=5.0)
+            if pending or delivery_errors != [None]:
+                # Stop before polling a higher offset from this partition.
+                raise RuntimeError(f"Inference DLQ delivery unconfirmed: {delivery_errors}")
+        else:
+            self.dlq_producer.poll(0)
         self.stats["dlq_routed"] += 1
 
         logger.warning(
@@ -209,7 +229,8 @@ class StreamConsumer:
                 self.consumer.commit(msg, asynchronous=False)
             return {"status": "dlq", "reason": "corrupt_json", "error": str(exc)}
 
-        valid, err_msg = self.validator.validate_event(topic, event)
+        is_demand = topic == self.settings.topic_demand
+        valid, err_msg = self.validator.validate_event("demand" if is_demand else topic, event)
         if not valid:
             zone = event.get("partition_key") or event.get("data", {}).get("zone", "UNKNOWN")
             event_time = event.get("event_time") or event.get("data", {}).get("datetime")
@@ -226,7 +247,7 @@ class StreamConsumer:
             return {"status": "dlq", "reason": "schema_validation_error", "error": err_msg}
 
         event_id = event.get("event_id")
-        if event_id and self.dedup.is_duplicate(event_id):
+        if event_id and self.dedup.is_duplicate(event_id, remember=False):
             self.stats["duplicates_skipped"] += 1
 
             if hasattr(self.consumer, "commit"):
@@ -250,16 +271,40 @@ class StreamConsumer:
                 )
                 if hasattr(self.consumer, "commit"):
                     self.consumer.commit(msg, asynchronous=False)
+                if event_id:
+                    self.dedup.remember(event_id)
                 return {"status": "dlq", "reason": "too_late", "lateness_minutes": lateness_mins}
 
         storage_result = self.storage.save_stream_event(topic, event)
 
         forwarded = False
-        if topic == self.settings.topic_demand:
+        if is_demand and self.settings.inference_url:
             forwarded = self.forward_to_inference(event)
+            if not forwarded:
+                self.route_to_dlq(
+                    original_record=event,
+                    error_msg="Inference forwarding failed; replay the original demand observation",
+                    failed_stage="inference_forwarding",
+                    target_topic=topic,
+                    zone=event.get("partition_key") or event["data"]["zone"],
+                    event_time=event_time_str,
+                    require_delivery=True,
+                )
+                if hasattr(self.consumer, "commit"):
+                    self.consumer.commit(msg, asynchronous=False)
+                return {
+                    "status": "dlq",
+                    "reason": "inference_forwarding",
+                    "event_id": event_id,
+                    "topic": topic,
+                    "forwarded_to_inference": False,
+                    "storage": storage_result,
+                }
 
         if hasattr(self.consumer, "commit"):
             self.consumer.commit(msg, asynchronous=False)
+        if event_id:
+            self.dedup.remember(event_id)
 
         self.stats["processed_ok"] += 1
 

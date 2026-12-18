@@ -4,6 +4,7 @@ from . import config, storage
 
 
 REQUIRED_COLUMNS = {"ba", "ts_utc", "demand_mwh"}
+WIB = "Asia/Jakarta"
 TARGET_PROVENANCE = {
     "source": "Electricity Maps total-load/past-range",
     "is_estimated": True,
@@ -36,20 +37,22 @@ def load_dataset():
 
 def load_daily_dataset():
     demand = _load_demand_mart()
-    demand["date"] = demand["ts_utc"].dt.floor("D")
+    demand = demand.drop_duplicates(["ba", "ts_utc"])
+    demand["date"] = demand["ts_utc"].dt.tz_convert(WIB).dt.floor("D")
     grouped = (
         demand.groupby(["ba", "date"], sort=True)["demand_mwh"]
-        .agg(["mean", "count"])
+        .agg(avg_demand_mw="mean", peak_demand_mw="max", count="count")
         .reset_index()
-        .rename(columns={"mean": "demand_daily"})
     )
     if grouped.empty:
         raise ValueError("No demand rows available for daily aggregation")
-    dates = pd.date_range(grouped["date"].min(), grouped["date"].max(), freq="D", tz="UTC")
+    dates = pd.date_range(grouped["date"].min(), grouped["date"].max(), freq="D", tz=WIB)
     index = pd.MultiIndex.from_product([grouped["ba"].unique(), dates], names=["ba", "date"])
     frame = grouped.set_index(["ba", "date"]).reindex(index).reset_index()
-    incomplete = frame["count"].fillna(0).lt(24)
-    frame["demand_daily"] = frame["demand_daily"].where(~incomplete)
+    incomplete = frame["count"].fillna(0).ne(24)
+    for column in ("avg_demand_mw", "peak_demand_mw"):
+        frame[column] = frame[column].where(~incomplete)
+    frame["total_energy_mwh"] = frame["avg_demand_mw"] * 24.0
     return (
         frame.drop(columns=["count"])
         .sort_values(["ba", "date"])
@@ -59,21 +62,23 @@ def load_daily_dataset():
 
 def load_weekly_dataset():
     demand = _load_demand_mart()
-    day = demand["ts_utc"].dt.floor("D")
+    demand = demand.drop_duplicates(["ba", "ts_utc"])
+    day = demand["ts_utc"].dt.tz_convert(WIB).dt.floor("D")
     demand["date"] = day - pd.to_timedelta(day.dt.dayofweek, unit="D")
     grouped = (
         demand.groupby(["ba", "date"], sort=True)["demand_mwh"]
-        .agg(["mean", "count"])
+        .agg(avg_demand_mw="mean", peak_demand_mw="max", count="count")
         .reset_index()
-        .rename(columns={"mean": "demand_weekly"})
     )
     if grouped.empty:
         raise ValueError("No demand rows available for weekly aggregation")
-    weeks = pd.date_range(grouped["date"].min(), grouped["date"].max(), freq="7D", tz="UTC")
+    weeks = pd.date_range(grouped["date"].min(), grouped["date"].max(), freq="7D", tz=WIB)
     index = pd.MultiIndex.from_product([grouped["ba"].unique(), weeks], names=["ba", "date"])
     frame = grouped.set_index(["ba", "date"]).reindex(index).reset_index()
-    incomplete = frame["count"].fillna(0).lt(160)
-    frame["demand_weekly"] = frame["demand_weekly"].where(~incomplete)
+    incomplete = frame["count"].fillna(0).ne(168)
+    for column in ("avg_demand_mw", "peak_demand_mw"):
+        frame[column] = frame[column].where(~incomplete)
+    frame["total_energy_mwh"] = frame["avg_demand_mw"] * 168.0
     return (
         frame.drop(columns=["count"])
         .sort_values(["ba", "date"])

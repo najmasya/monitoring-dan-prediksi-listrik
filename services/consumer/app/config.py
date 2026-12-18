@@ -39,6 +39,7 @@ class Settings:
 
     lake_bucket: str = os.getenv("LAKE_BUCKET", "lake")
     bronze_prefix: str = os.getenv("BRONZE_PREFIX", "bronze/electricity_maps")
+    bronze_stream_prefix: str = os.getenv("BRONZE_STREAM_PREFIX", "")
     local_raw_dir: str = os.getenv("LOCAL_RAW_DIR", "data/raw")
     minio_endpoint: str = os.getenv("MINIO_ENDPOINT", "http://127.0.0.1:9000")
     minio_access_key: str = os.getenv("MINIO_APP_ACCESS_KEY") or os.getenv("MINIO_ROOT_USER", "pipeline")

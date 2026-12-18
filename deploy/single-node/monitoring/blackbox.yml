@@ -1,0 +1,14 @@
+modules:
+  http_ok:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+  airflow_health:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      fail_if_body_not_matches_regexp:
+        - '"metadatabase"\s*:\s*\{[^}]*"status"\s*:\s*"healthy"'
+        - '"scheduler"\s*:\s*\{[^}]*"status"\s*:\s*"healthy"'

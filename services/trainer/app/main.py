@@ -2,7 +2,7 @@ import secrets
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import config, jobs
+from . import config, jobs, prometheus
 
 
 def _validate_config():
@@ -29,55 +29,68 @@ def health():
     return {"status": "ok", "service": "trainer"}
 
 
+@app.get("/metrics")
+def metrics():
+    return prometheus.metrics_response()
+
+
 @app.post("/train")
 def train(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.train()
+    return prometheus.run_job(
+        "hourly_train", jobs.train, records_training_output=True
+    )
 
 
 @app.post("/batch-inference")
 def batch_inference(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.batch_inference()
+    return prometheus.run_job("batch_inference", jobs.batch_inference)
 
 
 @app.post("/hourly-forecast")
 def hourly_forecast(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.hourly_forecast()
+    return prometheus.run_job("hourly_forecast", jobs.hourly_forecast)
 
 
 @app.post("/daily-train")
 def daily_train(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.train_daily()
+    return prometheus.run_job(
+        "daily_train", jobs.train_daily, records_training_output=True
+    )
 
 
 @app.post("/daily-forecast")
 def daily_forecast(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.daily_forecast()
+    return prometheus.run_job("daily_forecast", jobs.daily_forecast)
 
 
 @app.post("/hourly-train")
 def hourly_train(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.train_hourly_histgb()
+    return prometheus.run_job(
+        "hourly_train", jobs.train_hourly_histgb, records_training_output=True
+    )
 
 
 @app.post("/weekly-train")
 def weekly_train(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.train_weekly()
+    return prometheus.run_job(
+        "weekly_train", jobs.train_weekly, records_training_output=True
+    )
 
 
 @app.post("/weekly-forecast")
 def weekly_forecast(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.weekly_forecast()
+    return prometheus.run_job("weekly_forecast", jobs.weekly_forecast)
 
 
 @app.post("/forecast-all")
 def forecast_all(x_token: str = Header(None, alias="X-Token")):
     authorize(x_token)
-    return jobs.forecast_all()
+    return prometheus.run_job("forecast_all", jobs.forecast_all)

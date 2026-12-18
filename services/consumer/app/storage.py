@@ -71,7 +71,11 @@ class StreamStorageManager:
         s3_key = None
 
         if self._s3_client is not None:
-            s3_key = f"{self.settings.bronze_prefix}/stream/{topic}/{date_folder}/{safe_event_id}.json"
+            if self.settings.bronze_stream_prefix:
+                prefix = f"{self.settings.bronze_stream_prefix.rstrip('/')}/{topic}/date={date_folder}"
+            else:
+                prefix = f"{self.settings.bronze_prefix}/stream/{topic}/{date_folder}"
+            s3_key = f"{prefix}/{safe_event_id}.json"
             try:
                 self._s3_client.put_object(
                     Bucket=self.settings.lake_bucket,
