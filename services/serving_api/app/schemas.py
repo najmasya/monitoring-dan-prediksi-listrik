@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -47,4 +48,20 @@ class PredictionPoint(BaseModel):
     model_version: str
     predicted_at: datetime
     value: float | None = None
+    status: str
+
+
+class PeriodicForecastPoint(BaseModel):
+    horizon: Literal["daily", "weekly"]
+    ba: str
+    period_start_wib: datetime
+    period_end_wib: datetime
+    predicted_average_mw: float
+    predicted_total_mwh: float
+    predicted_peak_mw: float
+    avg_model_name: str
+    avg_model_version: str
+    peak_model_name: str
+    peak_model_version: str
+    generated_at: datetime
     status: str

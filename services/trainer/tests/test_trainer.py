@@ -189,7 +189,7 @@ def test_daily_and_weekly_features_exclude_trend():
             {
                 "ba": ["ID", "ID"],
                 "date": pd.date_range("2026-01-01", periods=2, freq="D", tz="UTC"),
-                "demand_daily": [100.0, 101.0],
+                "avg_demand_mw": [100.0, 101.0],
             }
         )
     )
@@ -198,10 +198,24 @@ def test_daily_and_weekly_features_exclude_trend():
             {
                 "ba": ["ID", "ID"],
                 "date": pd.date_range("2026-01-05", periods=2, freq="7D", tz="UTC"),
-                "demand_weekly": [100.0, 101.0],
+                "avg_demand_mw": [100.0, 101.0],
             }
         )
     )
 
     assert "trend" not in daily.columns
     assert "trend" not in weekly.columns
+
+
+def test_period_train_runs_four_independent_targets(monkeypatch):
+    calls = []
+    monkeypatch.setattr(jobs, "train_horizon", lambda horizon: calls.append(horizon) or horizon)
+
+    daily = jobs.train_daily()
+    weekly = jobs.train_weekly()
+
+    assert calls == ["daily_avg", "daily_peak", "weekly_avg", "weekly_peak"]
+    assert daily["avg_demand_mw"] == "daily_avg"
+    assert daily["peak_demand_mw"] == "daily_peak"
+    assert weekly["avg_demand_mw"] == "weekly_avg"
+    assert weekly["peak_demand_mw"] == "weekly_peak"

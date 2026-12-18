@@ -484,6 +484,116 @@ def render_generation(params: dict, dims: dict) -> None:
 
 
 def render_forecast(params: dict, dims: dict) -> None:
+    horizon_label = st.radio(
+        "Periodic forecast horizon",
+        ["Daily", "Weekly"],
+        horizontal=True,
+        key="periodic_horizon",
+    )
+    horizon = horizon_label.lower()
+    periodic_params = {"horizon": horizon, "ba": params["ba"]}
+    latest, latest_error = fetch_df("/forecast/periodic/latest", periodic_params)
+    history, history_error = fetch_df(
+        "/forecast/periodic",
+        {**periodic_params, "limit": 30 if horizon == "daily" else 16},
+    )
+
+    for frame in (latest, history):
+        if frame.empty:
+            continue
+        for column in ("predicted_average_mw", "predicted_total_mwh", "predicted_peak_mw"):
+            if column in frame.columns:
+                frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        for column in ("period_start_wib", "period_end_wib", "generated_at"):
+            if column in frame.columns:
+                frame[column] = pd.to_datetime(frame[column], utc=True, errors="coerce")
+
+    if not history.empty and "period_start_wib" in history.columns:
+        history = history.dropna(subset=["period_start_wib"]).sort_values("period_start_wib")
+    latest_row = latest.iloc[0] if not latest.empty else None
+    if latest_row is None and not history.empty:
+        latest_row = history.iloc[-1]
+
+    if latest_row is None:
+        with start_panel(
+            f"{horizon_label} Forecast",
+            "Periodic demand outlook",
+            badge("Unavailable", "warning"),
+        ):
+            if latest_error or history_error:
+                section_error("Periodic forecast belum tersedia dari Serving API.")
+            else:
+                empty(f"Belum ada periodic forecast {horizon} untuk {params['ba']}.")
+    else:
+        status = str(latest_row.get("status") or "unknown")
+        generated = latest_row.get("generated_at")
+        generated_note = (
+            generated.tz_convert("Asia/Jakarta").strftime("%d %b %Y %H:%M WIB")
+            if isinstance(generated, pd.Timestamp) and not pd.isna(generated)
+            else "Waktu generate tidak tersedia"
+        )
+        render_kpi_cards(
+            [
+                ("Forecast average", fmt(latest_row.get("predicted_average_mw")), "MW", "primary", horizon_label),
+                ("Forecast total", fmt(latest_row.get("predicted_total_mwh")), "MWh", "renewable", horizon_label),
+                ("Forecast peak", fmt(latest_row.get("predicted_peak_mw")), "MW", "energy", horizon_label),
+            ]
+        )
+
+        start_value = latest_row.get("period_start_wib")
+        end_value = latest_row.get("period_end_wib")
+        period_start = (
+            start_value.tz_convert("Asia/Jakarta").strftime("%d %b %Y %H:%M WIB")
+            if isinstance(start_value, pd.Timestamp) and not pd.isna(start_value)
+            else "—"
+        )
+        period_end = (
+            end_value.tz_convert("Asia/Jakarta").strftime("%d %b %Y %H:%M WIB")
+            if isinstance(end_value, pd.Timestamp) and not pd.isna(end_value)
+            else "—"
+        )
+        model_rows = pd.DataFrame(
+            [
+                {
+                    "Metric": "Average / total",
+                    "Model": latest_row.get("avg_model_name") or "—",
+                    "Version": latest_row.get("avg_model_version") or "—",
+                },
+                {
+                    "Metric": "Peak",
+                    "Model": latest_row.get("peak_model_name") or "—",
+                    "Version": latest_row.get("peak_model_version") or "—",
+                },
+            ]
+        )
+        with start_panel(
+            "Forecast Period & Models",
+            f"{period_start} sampai {period_end} · generated {generated_note}",
+            badge(status.title(), data.status_kind(status)),
+        ):
+            show_table(model_rows)
+            if latest_error:
+                st.caption("Latest endpoint tidak tersedia; menampilkan baris historis terbaru.")
+
+    with start_panel(
+        f"{horizon_label} Forecast History",
+        f"Average and peak demand for {params['ba']}",
+        badge("Periodic"),
+    ):
+        if history_error:
+            section_error("Riwayat periodic forecast belum tersedia dari Serving API.")
+        elif history.empty:
+            empty(f"Belum ada riwayat periodic forecast {horizon} untuk {params['ba']}.")
+        else:
+            chart_history = history.copy()
+            starts_wib = chart_history["period_start_wib"].dt.tz_convert("Asia/Jakarta")
+            ends_wib = chart_history["period_end_wib"].dt.tz_convert("Asia/Jakarta")
+            label_format = "%d %b" if horizon == "daily" else "%d %b %Y"
+            chart_history["period_label"] = starts_wib.dt.strftime(label_format)
+            chart_history["period_end_label"] = ends_wib.dt.strftime("%d %b %Y %H:%M")
+            st.altair_chart(charts.periodic_forecast_chart(chart_history), use_container_width=True)
+
+    st.markdown("---")
     source = st.radio(
         "Sumber data",
         ["Test historis", "Stream inference"],
@@ -982,6 +1092,7 @@ def _reset_filters() -> None:
         "fuel_filter",
         "forecast_source",
         "forecast_model",
+        "periodic_horizon",
         "pred_status",
         "pred_model",
         "pred_auto",

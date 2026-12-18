@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import re
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
@@ -21,6 +21,7 @@ from .schemas import (
     DemandPoint,
     ForecastAccuracyPoint,
     GenerationMixPoint,
+    PeriodicForecastPoint,
     PredictionPoint,
 )
 
@@ -159,6 +160,23 @@ def get_forecast_accuracy(
 ) -> list[dict[str, Any]]:
     _validate_range(start, end)
     return queries.forecast_accuracy(ba, start, end, model_version, limit)
+
+
+@app.get("/forecast/periodic", response_model=list[PeriodicForecastPoint])
+def get_periodic_forecasts(
+    horizon: Literal["daily", "weekly"] | None = Query(None),
+    ba: str | None = Query(None, min_length=1, max_length=64),
+    limit: int = Query(1000, ge=1, le=MAX_LIMIT),
+) -> list[dict[str, Any]]:
+    return queries.periodic_forecasts(horizon, ba, limit)
+
+
+@app.get("/forecast/periodic/latest", response_model=list[PeriodicForecastPoint])
+def get_latest_periodic_forecasts(
+    horizon: Literal["daily", "weekly"] | None = Query(None),
+    ba: str | None = Query(None, min_length=1, max_length=64),
+) -> list[dict[str, Any]]:
+    return queries.latest_periodic_forecasts(horizon, ba)
 
 
 @app.get("/forecast/summary")

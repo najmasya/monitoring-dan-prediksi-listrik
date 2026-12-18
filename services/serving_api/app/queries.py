@@ -109,6 +109,45 @@ def forecast_accuracy(
     return db.query_all(sql, (*params, limit))
 
 
+_PERIODIC_COLUMNS = (
+    "horizon, ba, period_start_wib, period_end_wib, predicted_average_mw,"
+    " predicted_total_mwh, predicted_peak_mw, avg_model_name, avg_model_version,"
+    " peak_model_name, peak_model_version, generated_at, status"
+)
+
+
+def _periodic_filters(horizon: str | None, ba: str | None) -> tuple[list[str], list[Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+    if horizon:
+        clauses.append("horizon = %s")
+        params.append(horizon)
+    if ba:
+        clauses.append("ba = %s")
+        params.append(ba)
+    return clauses, params
+
+
+def periodic_forecasts(horizon: str | None, ba: str | None, limit: int) -> list[dict[str, Any]]:
+    clauses, params = _periodic_filters(horizon, ba)
+    sql = (
+        f"SELECT {_PERIODIC_COLUMNS} FROM serving.demand_forecast_periodic"
+        f"{_where(clauses)} ORDER BY period_start_wib DESC, ba, horizon LIMIT %s"
+    )
+    return db.query_all(sql, (*params, limit))
+
+
+def latest_periodic_forecasts(horizon: str | None, ba: str | None) -> list[dict[str, Any]]:
+    clauses, params = _periodic_filters(horizon, ba)
+    sql = (
+        f"SELECT DISTINCT ON (horizon, ba) {_PERIODIC_COLUMNS}"
+        " FROM serving.demand_forecast_periodic"
+        f"{_where(clauses)}"
+        " ORDER BY horizon, ba, period_start_wib DESC, generated_at DESC"
+    )
+    return db.query_all(sql, params)
+
+
 def latest_predictions(ba: str | None, limit: int) -> list[dict[str, Any]]:
     clauses, params = _pred_filters(ba)
     sql = (

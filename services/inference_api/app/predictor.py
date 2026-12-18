@@ -11,7 +11,7 @@ import pandas as pd
 
 from . import db
 from .model import DEFAULT_FEATURES, ChampionModel, get_model, get_weather_model
-from .weather import TEMPERATURE_FEATURE, load_temperature
+from .weather import WEATHER_FEATURES, load_weather_features
 
 logger = logging.getLogger("inference_api.predictor")
 
@@ -192,26 +192,29 @@ def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Pred
             weather_artifact = weather_model.raw if weather_model.is_loaded() else weather_model.load()
             if weather_artifact is None:
                 weather_note = "Model cuaca belum tersedia"
-            elif (TEMPERATURE_FEATURE not in weather_model.features
-                  or set(weather_model.features) - (row.keys() | {TEMPERATURE_FEATURE})):
-                weather_note = "Skema fitur model cuaca tidak cocok"
             else:
+                requested_weather = [feature for feature in weather_model.features if feature in WEATHER_FEATURES]
+            if weather_artifact is not None and (
+                not requested_weather or set(weather_model.features) - (row.keys() | set(requested_weather))
+            ):
+                weather_note = "Skema fitur model cuaca tidak cocok"
+            elif weather_artifact is not None:
                 # Also cap at processing time in case the incoming clock is ahead.
                 cutoff = min(parse_observation_time(payload) or event_ts, datetime.now(timezone.utc))
-                temperature = load_temperature(target_ts, cutoff)
-                if temperature is None or not math.isfinite(temperature):
-                    weather_note = "Cakupan suhu historis tidak mencukupi"
+                weather_values = load_weather_features(target_ts, cutoff, requested_weather)
+                if weather_values is None or not all(math.isfinite(value) for value in weather_values.values()):
+                    weather_note = "Cakupan cuaca historis tidak mencukupi"
                 else:
-                    value = _score(weather_model, weather_artifact, {**row, TEMPERATURE_FEATURE: temperature},
+                    value = _score(weather_model, weather_artifact, {**row, **weather_values},
                                    lag_1h, lag_24h)
                     return Prediction(value, "ok", weather_model.version, event_ts, target_ts)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Jalur prediksi cuaca gagal: %s", type(exc).__name__)
-            weather_note = "Pengambilan suhu atau prediksi cuaca gagal"
+            weather_note = "Pengambilan fitur atau prediksi cuaca gagal"
 
     try:
         loaded = model.raw if model.is_loaded() else model.load()
-        if loaded is None or TEMPERATURE_FEATURE in model.features:
+        if loaded is None or set(model.features) & set(WEATHER_FEATURES):
             raise ValueError("model tanpa cuaca belum tersedia")
         value = _score(model, loaded, row, lag_1h, lag_24h)
         return Prediction(

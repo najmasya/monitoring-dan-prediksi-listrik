@@ -229,7 +229,7 @@ def test_train_horizon_promotes_best_eligible_candidate(monkeypatch):
     assert result["promoted_to_champion"] is True
     assert result["selected_candidate"] == "histgb_diff"
     assert result["model_version"] == "7"
-    assert registered[0][2] == "champion_hourly"
+    assert registered[0][2] == jobs.config.HOURLY_MODEL_ALIAS
     assert registered[0][3]["algorithm"] == "histgb"
     assert registered[0][3]["train_end"] == "2026-01-01T00:00:00Z"
     assert selections[0]["promotion_decision"] == "promoted"
@@ -469,7 +469,7 @@ def test_weekly_load_horizon_data_uses_rolling_origin(monkeypatch):
         {
             "ba": ["ID"] * 260,
             "date": dates,
-            "demand_weekly": np.arange(260, dtype=float) + 500.0,
+            "avg_demand_mw": np.arange(260, dtype=float) + 500.0,
         }
     )
     monkeypatch.setattr(jobs.dataset, "load_weekly_dataset", lambda: raw)
@@ -490,7 +490,7 @@ def test_weekly_load_horizon_data_falls_back_when_too_short(monkeypatch):
         {
             "ba": ["ID"] * 100,
             "date": dates,
-            "demand_weekly": np.arange(100, dtype=float) + 500.0,
+            "avg_demand_mw": np.arange(100, dtype=float) + 500.0,
         }
     )
     monkeypatch.setattr(jobs.dataset, "load_weekly_dataset", lambda: raw)
@@ -524,9 +524,9 @@ def weekly_fold_data():
         return pd.DataFrame(
             {
                 "date": dates[:rows],
-                "lag_1w": [0.0] * rows,
-                "lag_52w": [0.0] * rows,
-                "demand_weekly": targets,
+                "avg_lag_1w": [0.0] * rows,
+                "avg_lag_52w": [0.0] * rows,
+                "avg_demand_mw": targets,
             }
         )
 
@@ -542,7 +542,7 @@ def weekly_fold_data():
     ]
     return {
         "settings": settings,
-        "columns": ["lag_1w"],
+        "columns": ["avg_lag_1w"],
         "train": train_one,
         "val": valid_one,
         "test": test,

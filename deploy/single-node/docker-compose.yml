@@ -85,6 +85,9 @@ x-postgres-exporter: &postgres-exporter
   profiles: [monitoring]
   restart: unless-stopped
   logging: *logging
+  volumes:
+    - ./monitoring/postgres-exporter.yml:/etc/postgres_exporter/postgres_exporter.yml:ro
+  command: [--config.file=/etc/postgres_exporter/postgres_exporter.yml, --no-collector.wal]
 
 x-airflow: &airflow
   build: { context: ../../airflow }
@@ -143,6 +146,7 @@ x-weather: &weather
     <<: [*storage-env, *weather-cities-env]
     TZ: ${TZ:-UTC}
     OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1}
+    WEATHER_METRICS_PORT: "9102"
   volumes:
     - *weather-scripts
     - *weather-catalog
@@ -349,6 +353,14 @@ services:
       HOURLY_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting_hourly_histgb}
       HOURLY_MODEL_NAME: ${MLFLOW_MODEL_NAME:-demand_hourly_forecaster}
       HOURLY_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS:-champion_hourly}
+      DAILY_AVG_MODEL_NAME: ${DAILY_AVG_MODEL_NAME:-demand_daily_avg_forecaster}
+      DAILY_AVG_MODEL_ALIAS: ${DAILY_AVG_MODEL_ALIAS:-champion_daily_avg}
+      DAILY_PEAK_MODEL_NAME: ${DAILY_PEAK_MODEL_NAME:-demand_daily_peak_forecaster}
+      DAILY_PEAK_MODEL_ALIAS: ${DAILY_PEAK_MODEL_ALIAS:-champion_daily_peak}
+      WEEKLY_AVG_MODEL_NAME: ${WEEKLY_AVG_MODEL_NAME:-demand_weekly_avg_forecaster}
+      WEEKLY_AVG_MODEL_ALIAS: ${WEEKLY_AVG_MODEL_ALIAS:-champion_weekly_avg}
+      WEEKLY_PEAK_MODEL_NAME: ${WEEKLY_PEAK_MODEL_NAME:-demand_weekly_peak_forecaster}
+      WEEKLY_PEAK_MODEL_ALIAS: ${WEEKLY_PEAK_MODEL_ALIAS:-champion_weekly_peak}
       MLFLOW_HTTP_REQUEST_TIMEOUT: "600"
       TRAIN_SPLIT: ${TRAIN_SPLIT:-0.70,0.15,0.15}
       TRAIN_SEED: ${TRAIN_SEED:-42}
@@ -367,6 +379,8 @@ services:
       PROMOTION_MAX_MODEL_BYTES: ${PROMOTION_MAX_MODEL_BYTES:-50000000}
       BATCH_EVAL_HOURS: ${BATCH_EVAL_HOURS:-720}
       HOURLY_FORECAST_KEY: ${HOURLY_FORECAST_KEY:-gold/marts/demand_forecast_hourly.parquet}
+      DAILY_FORECAST_KEY: ${DAILY_FORECAST_KEY:-gold/marts/demand_forecast_daily.parquet}
+      WEEKLY_FORECAST_KEY: ${WEEKLY_FORECAST_KEY:-gold/marts/demand_forecast_weekly.parquet}
       BENCHMARK_TREES: ${BENCHMARK_TREES:-200}
     ports:
       - "127.0.0.1:${TRAINER_PORT:-8082}:8082"
@@ -600,6 +614,7 @@ services:
     restart: unless-stopped
     entrypoint: [python, /opt/weather/weather_stream.py]
     command: [--interval-seconds, "${WEATHER_POLL_INTERVAL:-60}"]
+    expose: ["9102"]
     depends_on:
       minio-init: { condition: service_completed_successfully }
 
@@ -688,8 +703,9 @@ services:
       DATA_SOURCE_USER: serving_ro
       DATA_SOURCE_PASS: ${SERVING_RO_PASSWORD:?set SERVING_RO_PASSWORD in .env}
     volumes:
+      - ./monitoring/postgres-exporter.yml:/etc/postgres_exporter/postgres_exporter.yml:ro
       - ./monitoring/pipeline.yml:/etc/postgres_exporter/pipeline.yml:ro
-    command: [--extend.query-path=/etc/postgres_exporter/pipeline.yml, --disable-settings-metrics]
+    command: [--config.file=/etc/postgres_exporter/postgres_exporter.yml, --extend.query-path=/etc/postgres_exporter/pipeline.yml, --disable-settings-metrics, --no-collector.wal]
 
 volumes:
   prometheus_data:

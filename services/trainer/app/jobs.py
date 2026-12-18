@@ -105,19 +105,29 @@ def horizon_settings(horizon):
                 "gradient_boosting": models.build_gradient_boosting,
             },
         }
-    if horizon == "daily":
+    if horizon in ("daily", "daily_avg", "daily_peak"):
+        target = features.PEAK_TARGET if horizon == "daily_peak" else features.AVG_TARGET
+        prefix = features._target_prefix(target)
         return {
             "horizon": horizon,
-            "target": features.DAILY_TARGET,
-            "lag": "lag_1d",
+            "target": target,
+            "lag": f"{prefix}_lag_1d",
             "time_column": "date",
             "loader": dataset.load_daily_dataset,
-            "prepare": features.build_daily_features,
-            "select": features.select_daily_features,
-            "baseline_lag": "lag_7d",
-            "persistence_lag": "lag_1d",
-            "model_name": config.DAILY_MODEL_NAME,
-            "alias": config.DAILY_MODEL_ALIAS,
+            "prepare": lambda frame: features.build_daily_features(frame, target),
+            "select": lambda frame: features.select_daily_features(frame, target),
+            "baseline_lag": f"{prefix}_lag_7d",
+            "persistence_lag": f"{prefix}_lag_1d",
+            "model_name": (
+                config.DAILY_PEAK_MODEL_NAME
+                if target == features.PEAK_TARGET
+                else config.DAILY_AVG_MODEL_NAME
+            ),
+            "alias": (
+                config.DAILY_PEAK_MODEL_ALIAS
+                if target == features.PEAK_TARGET
+                else config.DAILY_AVG_MODEL_ALIAS
+            ),
             "experiment": config.DAILY_EXPERIMENT,
             "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
             "builders": {
@@ -126,19 +136,29 @@ def horizon_settings(horizon):
                 "gradient_boosting": models.build_gradient_boosting,
             },
         }
-    if horizon == "weekly":
+    if horizon in ("weekly", "weekly_avg", "weekly_peak"):
+        target = features.PEAK_TARGET if horizon == "weekly_peak" else features.AVG_TARGET
+        prefix = features._target_prefix(target)
         return {
             "horizon": horizon,
-            "target": features.WEEKLY_TARGET,
-            "lag": "lag_1w",
+            "target": target,
+            "lag": f"{prefix}_lag_1w",
             "time_column": "date",
             "loader": dataset.load_weekly_dataset,
-            "prepare": features.build_weekly_features,
-            "select": features.select_weekly_features,
-            "baseline_lag": "lag_52w",
-            "persistence_lag": "lag_1w",
-            "model_name": config.WEEKLY_MODEL_NAME,
-            "alias": config.WEEKLY_MODEL_ALIAS,
+            "prepare": lambda frame: features.build_weekly_features(frame, target),
+            "select": lambda frame: features.select_weekly_features(frame, target),
+            "baseline_lag": f"{prefix}_lag_52w",
+            "persistence_lag": f"{prefix}_lag_1w",
+            "model_name": (
+                config.WEEKLY_PEAK_MODEL_NAME
+                if target == features.PEAK_TARGET
+                else config.WEEKLY_AVG_MODEL_NAME
+            ),
+            "alias": (
+                config.WEEKLY_PEAK_MODEL_ALIAS
+                if target == features.PEAK_TARGET
+                else config.WEEKLY_AVG_MODEL_ALIAS
+            ),
             "experiment": config.WEEKLY_EXPERIMENT,
             "min_improvement": config.PROMOTION_MIN_IMPROVEMENT,
             "builders": {
@@ -182,7 +202,7 @@ def load_horizon_data(horizon):
     if len(train_frame) == 0 or len(val_frame) == 0 or len(test_frame) == 0:
         raise ValueError("Not enough rows for the configured train/val/test split")
 
-    rolling_origin = horizon == "weekly"
+    rolling_origin = horizon.startswith("weekly")
     if rolling_origin:
         pre_test = pd.concat([train_frame, val_frame], ignore_index=True)
         folds = rolling_origin_folds(
@@ -378,6 +398,7 @@ def candidate_run_result(
         "seed": str(config.TRAIN_SEED),
         "git_commit": config.GIT_COMMIT,
         "freq": horizon,
+        "target": settings["target"],
         "candidate": spec["name"],
         "algorithm": spec["algorithm"],
         "target_mode": "diff",
@@ -719,6 +740,7 @@ def train_horizon(horizon):
         model_tags = {
             "algorithm": winner["algorithm"],
             "freq": horizon,
+            "target": settings["target"],
             "selected_by": "automatic_promotion_gate",
             "selection_run_id": winner["run_id"],
             "target_provenance": dataset.TARGET_PROVENANCE["tag"],
@@ -1017,145 +1039,132 @@ def hourly_forecast():
 
 
 def train_daily():
-    return train_horizon("daily")
+    return {
+        "status": "success",
+        "avg_demand_mw": train_horizon("daily_avg"),
+        "peak_demand_mw": train_horizon("daily_peak"),
+    }
+
+
+def _period_target_rows(raw, settings, step):
+    target_name = settings["target"]
+    latest = (
+        raw.dropna(subset=[target_name])
+        .sort_values(["ba", "date"])
+        .groupby("ba", sort=False)
+        .tail(1)[["ba", "date"]]
+        .copy()
+    )
+    if latest.empty:
+        raise ValueError(f"No valid {settings['horizon']} demand observations available")
+    target_dates = latest.assign(date=latest["date"] + step)
+    future = target_dates.assign(**{target_name: np.nan})
+    extended = pd.concat(
+        [raw[["ba", "date", target_name]], future], ignore_index=True
+    ).drop_duplicates(["ba", "date"], keep="last")
+    prepared = settings["prepare"](extended)
+    _, columns = settings["select"](prepared)
+    rows = prepared.merge(target_dates, on=["ba", "date"], how="inner")
+    rows, skipped = filter_inference_rows(rows, columns, time_column="date")
+    return rows, columns, skipped
+
+
+def _period_forecast(period):
+    is_daily = period == "daily"
+    raw = dataset.load_daily_dataset() if is_daily else dataset.load_weekly_dataset()
+    step = pd.Timedelta(days=1 if is_daily else 7)
+    hours = 24.0 if is_daily else 168.0
+    key = config.DAILY_FORECAST_KEY if is_daily else config.WEEKLY_FORECAST_KEY
+    settings_by_target = {
+        "avg": horizon_settings(f"{period}_avg"),
+        "peak": horizon_settings(f"{period}_peak"),
+    }
+    identities = {}
+    predictions = []
+    skipped = []
+    for target_kind, settings in settings_by_target.items():
+        model = mlflow_utils.load_champion(settings["model_name"], settings["alias"])
+        version = str(
+            mlflow_utils.champion_version(settings["model_name"], settings["alias"])
+        )
+        identities[target_kind] = {
+            "model_name": settings["model_name"],
+            "model_alias": settings["alias"],
+            "model_version": version,
+        }
+        rows, columns, target_skipped = _period_target_rows(raw, settings, step)
+        skipped.extend(target_skipped)
+        if rows.empty:
+            continue
+        validate_inference_features(rows, columns, time_column="date")
+        prediction = inverse_prediction(rows, model.predict(rows[columns]), settings)
+        predictions.append(
+            rows[["ba", "date"]].assign(
+                **{f"predicted_{target_kind}_demand_mw": prediction}
+            )
+        )
+
+    if len(predictions) != 2:
+        return {
+            "status": "skipped",
+            "models": identities,
+            "count": 0,
+            "skipped": skipped,
+            "reason": f"Insufficient recent history for {period} inference features",
+        }
+    merged = predictions[0].merge(predictions[1], on=["ba", "date"], how="inner")
+    if merged.empty:
+        return {
+            "status": "skipped",
+            "models": identities,
+            "count": 0,
+            "skipped": skipped,
+            "reason": f"No common {period} forecast rows for both targets",
+        }
+    # Independent models can cross; enforce the physical constraint for serving.
+    merged["predicted_peak_demand_mw"] = np.maximum(
+        merged["predicted_peak_demand_mw"], merged["predicted_avg_demand_mw"]
+    )
+    output = merged.assign(
+        input_record_id=[
+            f"demand_{period}:{ba}:{date.date().isoformat()}"
+            for ba, date in zip(merged["ba"], merged["date"])
+        ],
+        predicted_at=pd.Timestamp.now(tz="UTC"),
+        status="success",
+        predicted_total_energy_mwh=merged["predicted_avg_demand_mw"] * hours,
+        avg_model_name=identities["avg"]["model_name"],
+        avg_model_alias=identities["avg"]["model_alias"],
+        avg_model_version=identities["avg"]["model_version"],
+        peak_model_name=identities["peak"]["model_name"],
+        peak_model_alias=identities["peak"]["model_alias"],
+        peak_model_version=identities["peak"]["model_version"],
+    )
+    storage.write_parquet(output, key)
+    return {
+        "status": "success",
+        "models": identities,
+        "count": len(output),
+        "target_date": output["date"].max().isoformat(),
+        "skipped": skipped,
+        "predictions": output.to_dict("records"),
+    }
 
 
 def daily_forecast():
-    raw = dataset.load_daily_dataset()
-    _, columns = features.select_daily_features(features.build_daily_features(raw))
-    model = mlflow_utils.load_champion(config.DAILY_MODEL_NAME, config.DAILY_MODEL_ALIAS)
-    version = str(
-        mlflow_utils.champion_version(config.DAILY_MODEL_NAME, config.DAILY_MODEL_ALIAS)
-    )
-
-    latest = (
-        raw.dropna(subset=[features.DAILY_TARGET])
-        .sort_values(["ba", "date"])
-        .groupby("ba", sort=False)
-        .tail(1)[["ba", "date"]]
-        .copy()
-    )
-    if latest.empty:
-        raise ValueError("No valid daily demand observations available")
-    target = latest.assign(date=latest["date"] + pd.Timedelta(days=1))
-    future = target.assign(**{features.DAILY_TARGET: np.nan})
-    extended = pd.concat(
-        [raw[["ba", "date", features.DAILY_TARGET]], future], ignore_index=True
-    ).drop_duplicates(["ba", "date"], keep="last")
-    enriched = features.build_daily_features(extended)
-    row = enriched.merge(target, on=["ba", "date"], how="inner")
-    if row.empty:
-        raise ValueError("No daily forecast rows matched the target dates")
-    row, skipped = filter_inference_rows(row, columns, time_column="date")
-    if row.empty:
-        return {
-            "status": "skipped",
-            "model_version": version,
-            "count": 0,
-            "skipped": skipped,
-            "reason": "Insufficient recent history for daily inference features",
-        }
-    validate_inference_features(row, columns, time_column="date")
-
-    delta = model.predict(row[columns])
-    prediction = np.asarray(delta, dtype=float) + row["lag_1d"].to_numpy(dtype=float)
-    output = pd.DataFrame(
-        {
-            "ba": row["ba"].to_numpy(),
-            "date": row["date"].to_numpy(),
-            "input_record_id": [
-                f"demand_daily:{ba}:{date.date().isoformat()}"
-                for ba, date in zip(row["ba"], row["date"])
-            ],
-            "predicted_at": pd.Timestamp.now(tz="UTC"),
-            "status": "success",
-            "predicted": prediction,
-            "model_version": version,
-            "actual": None,
-            "abs_error": None,
-        }
-    )
-    storage.write_parquet(output, config.DAILY_FORECAST_KEY)
-    return {
-        "status": "success",
-        "model_version": version,
-        "count": len(output),
-        "target_date": row["date"].max().isoformat(),
-        "skipped": skipped,
-        "predictions": output.to_dict("records"),
-    }
+    return _period_forecast("daily")
 
 
 def train_weekly():
-    return train_horizon("weekly")
+    return {
+        "status": "success",
+        "avg_demand_mw": train_horizon("weekly_avg"),
+        "peak_demand_mw": train_horizon("weekly_peak"),
+    }
 
 
 def weekly_forecast():
-    raw = dataset.load_weekly_dataset()
-    _, columns = features.select_weekly_features(features.build_weekly_features(raw))
-    model = mlflow_utils.load_champion(config.WEEKLY_MODEL_NAME, config.WEEKLY_MODEL_ALIAS)
-    version = str(
-        mlflow_utils.champion_version(config.WEEKLY_MODEL_NAME, config.WEEKLY_MODEL_ALIAS)
-    )
-
-    latest = (
-        raw.dropna(subset=[features.WEEKLY_TARGET])
-        .sort_values(["ba", "date"])
-        .groupby("ba", sort=False)
-        .tail(1)[["ba", "date"]]
-        .copy()
-    )
-    if latest.empty:
-        raise ValueError("No valid weekly demand observations available")
-    target = latest.assign(date=latest["date"] + pd.Timedelta(days=7))
-    future = target.assign(**{features.WEEKLY_TARGET: np.nan})
-    extended = pd.concat(
-        [raw[["ba", "date", features.WEEKLY_TARGET]], future], ignore_index=True
-    ).drop_duplicates(["ba", "date"], keep="last")
-    enriched = features.build_weekly_features(extended)
-    row = enriched.merge(target, on=["ba", "date"], how="inner")
-    if row.empty:
-        raise ValueError("No weekly forecast rows matched the target dates")
-    row, skipped = filter_inference_rows(row, columns, time_column="date")
-    if row.empty:
-        return {
-            "status": "skipped",
-            "model_version": version,
-            "count": 0,
-            "skipped": skipped,
-            "reason": "Insufficient recent history for weekly inference features",
-        }
-    validate_inference_features(row, columns, time_column="date")
-
-    delta = model.predict(row[columns])
-    mean_prediction = np.asarray(delta, dtype=float) + row["lag_1w"].to_numpy(dtype=float)
-    output = pd.DataFrame(
-        {
-            "ba": row["ba"].to_numpy(),
-            "date": row["date"].to_numpy(),
-            "input_record_id": [
-                f"demand_weekly:{ba}:{date.date().isoformat()}"
-                for ba, date in zip(row["ba"], row["date"])
-            ],
-            "predicted_at": pd.Timestamp.now(tz="UTC"),
-            "status": "success",
-            "predicted": mean_prediction,
-            "predicted_mean_mw": mean_prediction,
-            "predicted_total_mwh": mean_prediction * 168.0,
-            "model_version": version,
-            "actual": None,
-            "abs_error": None,
-        }
-    )
-    storage.write_parquet(output, config.WEEKLY_FORECAST_KEY)
-    return {
-        "status": "success",
-        "model_version": version,
-        "count": len(output),
-        "target_date": row["date"].max().isoformat(),
-        "skipped": skipped,
-        "predictions": output.to_dict("records"),
-    }
+    return _period_forecast("weekly")
 
 
 def forecast_all():

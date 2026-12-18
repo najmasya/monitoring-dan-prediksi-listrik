@@ -19,14 +19,17 @@ def model(version, features, delta):
 def test_weather_prediction_or_demand_fallback(monkeypatch, case):
     monkeypatch.setattr(predictor.db, "load_demand_history", lambda *args, **kwargs: [])
     no_weather = model("baseline", ["lag_1h"], 1)
-    with_weather = model("weather", ["lag_1h", predictor.TEMPERATURE_FEATURE], 2)
-    lookup = Mock(return_value=None if case == "missing" else 28)
+    weather_features = list(predictor.WEATHER_FEATURES)
+    with_weather = model("weather", ["lag_1h", *weather_features], 2)
+    lookup = Mock(return_value=None if case == "missing" else {
+        weather_features[0]: 28, weather_features[1]: 75,
+    })
     if case == "storage_error":
         lookup.side_effect = OSError("unavailable")
     if case == "score_error":
         with_weather.raw.predict.side_effect = ValueError("invalid result")
     monkeypatch.setattr(predictor, "get_weather_model", lambda: with_weather)
-    monkeypatch.setattr(predictor, "load_temperature", lookup)
+    monkeypatch.setattr(predictor, "load_weather_features", lookup)
     observed = datetime.fromisoformat("2025-01-01T03:15:00+00:00")
     result = predictor.predict({"datetime": observed.isoformat(), "total_load_mw": 100,
                                 "zone": "XX" if case == "other_zone" else "ID"}, no_weather)
@@ -34,11 +37,13 @@ def test_weather_prediction_or_demand_fallback(monkeypatch, case):
     if case == "other_zone":
         lookup.assert_not_called()
     else:
-        lookup.assert_called_once_with(observed.replace(minute=0) + timedelta(hours=1), observed)
+        lookup.assert_called_once_with(
+            observed.replace(minute=0) + timedelta(hours=1), observed, weather_features,
+        )
     if case == "available":
         assert (result.model_version, result.value, result.error) == ("weather", 102, None)
         assert with_weather.raw.predict.call_args.args[0].iloc[0].to_dict() == {
-            "lag_1h": 100, predictor.TEMPERATURE_FEATURE: 28,
+            "lag_1h": 100, weather_features[0]: 28, weather_features[1]: 75,
         }
         no_weather.raw.predict.assert_not_called()
     else:

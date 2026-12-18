@@ -172,23 +172,27 @@ def test_hourly_forecast_writes_next_hour_only(monkeypatch):
 
 
 def daily_frame_for(ba, days, start="2026-01-01"):
-    dates = pd.date_range(start, periods=days, freq="D", tz="UTC")
+    dates = pd.date_range(start, periods=days, freq="D", tz="Asia/Jakarta")
     return pd.DataFrame(
         {
             "ba": [ba] * days,
             "date": dates,
-            "demand_daily": np.arange(days, dtype=float) + 100.0,
+            "avg_demand_mw": np.arange(days, dtype=float) + 100.0,
+            "peak_demand_mw": np.arange(days, dtype=float) + 200.0,
+            "total_energy_mwh": (np.arange(days, dtype=float) + 100.0) * 24.0,
         }
     )
 
 
 def weekly_frame_for(ba, weeks, start="2026-01-05"):
-    dates = pd.date_range(start, periods=weeks, freq="7D", tz="UTC")
+    dates = pd.date_range(start, periods=weeks, freq="7D", tz="Asia/Jakarta")
     return pd.DataFrame(
         {
             "ba": [ba] * weeks,
             "date": dates,
-            "demand_weekly": np.arange(weeks, dtype=float) + 500.0,
+            "avg_demand_mw": np.arange(weeks, dtype=float) + 500.0,
+            "peak_demand_mw": np.arange(weeks, dtype=float) + 700.0,
+            "total_energy_mwh": (np.arange(weeks, dtype=float) + 500.0) * 168.0,
         }
     )
 
@@ -212,14 +216,20 @@ def test_daily_forecast_covers_each_ba_with_its_own_target(monkeypatch):
     assert result["count"] == 2
     assert set(output["ba"]) == {"A", "B"}
     assert set(output["date"]) == {
-        pd.Timestamp("2026-02-15T00:00:00Z"),
-        pd.Timestamp("2026-02-10T00:00:00Z"),
+        pd.Timestamp("2026-02-15T00:00:00", tz="Asia/Jakarta"),
+        pd.Timestamp("2026-02-10T00:00:00", tz="Asia/Jakarta"),
     }
     assert output["input_record_id"].str.startswith("demand_daily:").all()
-    assert "abs_error" in output.columns
-    prediction = output.set_index("ba")["predicted"]
+    assert output["predicted_total_energy_mwh"].tolist() == pytest.approx(
+        (output["predicted_avg_demand_mw"] * 24.0).tolist()
+    )
+    assert set(output["avg_model_alias"]) == {"champion_daily_avg"}
+    assert set(output["peak_model_alias"]) == {"champion_daily_peak"}
+    prediction = output.set_index("ba")["predicted_avg_demand_mw"]
     assert prediction["A"] == pytest.approx(144.0)
     assert prediction["B"] == pytest.approx(139.0)
+    peak = output.set_index("ba")["predicted_peak_demand_mw"]
+    assert peak["A"] == pytest.approx(244.0)
 
 
 def test_weekly_forecast_covers_each_ba_and_publishes_expected_schema(monkeypatch):
@@ -241,20 +251,19 @@ def test_weekly_forecast_covers_each_ba_and_publishes_expected_schema(monkeypatc
     assert result["count"] == 2
     assert set(output["ba"]) == {"A", "B"}
     assert output["input_record_id"].str.startswith("demand_weekly:").all()
-    for column in ("predicted", "predicted_mean_mw", "predicted_total_mwh", "abs_error"):
+    for column in ("predicted_avg_demand_mw", "predicted_total_energy_mwh", "predicted_peak_demand_mw"):
         assert column in output.columns
-    assert output["predicted"].tolist() == pytest.approx(output["predicted_mean_mw"].tolist())
-    assert output["predicted_total_mwh"].tolist() == pytest.approx(
-        (output["predicted_mean_mw"] * 168.0).tolist()
+    assert output["predicted_total_energy_mwh"].tolist() == pytest.approx(
+        (output["predicted_avg_demand_mw"] * 168.0).tolist()
     )
-    prediction = output.set_index("ba")["predicted"]
+    prediction = output.set_index("ba")["predicted_avg_demand_mw"]
     assert prediction["A"] == pytest.approx(559.0)
     assert prediction["B"] == pytest.approx(554.0)
 
 
 def test_daily_forecast_skips_ba_when_recent_history_has_gap(monkeypatch):
     raw = daily_frame_for("A", 45)
-    raw.loc[38:43, "demand_daily"] = np.nan
+    raw.loc[38:43, ["avg_demand_mw", "peak_demand_mw"]] = np.nan
 
     monkeypatch.setattr(dataset, "load_daily_dataset", lambda: raw)
     monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())
@@ -274,7 +283,7 @@ def test_daily_forecast_skips_ba_when_recent_history_has_gap(monkeypatch):
 
 def test_weekly_forecast_skips_ba_when_recent_history_has_gap(monkeypatch):
     raw = weekly_frame_for("A", 60)
-    raw.loc[53:58, "demand_weekly"] = np.nan
+    raw.loc[53:58, ["avg_demand_mw", "peak_demand_mw"]] = np.nan
 
     monkeypatch.setattr(dataset, "load_weekly_dataset", lambda: raw)
     monkeypatch.setattr(jobs.mlflow_utils, "load_champion", lambda *a, **k: FakeModel())

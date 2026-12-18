@@ -122,3 +122,34 @@ def test_stream_one_city_failure_does_not_block_other_cities(monkeypatch):
     assert not stream.poll_once(None, s3, "lake", cities, "mock-forecast", 10)
     assert json.loads(s3.put_object.call_args.kwargs["Body"])["city"] == "medan"
     s3.put_object.assert_called_once()
+
+
+def test_stream_records_poll_and_write_metrics(monkeypatch):
+    cities = backfill.load_cities(["jakarta", "medan"])
+    monkeypatch.setattr(stream, "fetch_weather", Mock(side_effect=[
+        {"current": {"time": "2026-02-10T00:15", "temperature_2m": 27}},
+        {"current": {"time": "2026-02-10T00:15", "temperature_2m": 28}},
+    ]))
+    s3 = Mock()
+    s3.put_object.side_effect = [None, RuntimeError("MinIO unavailable")]
+    success_before = stream.WEATHER_POLL_TOTAL.labels(city="jakarta", status="success")._value.get()
+    failure_before = stream.WEATHER_POLL_TOTAL.labels(city="medan", status="failure")._value.get()
+    writes_before = stream.WEATHER_WRITE_FAILURES_TOTAL.labels(city="medan")._value.get()
+    duration_before = stream.WEATHER_POLL_DURATION_SECONDS.labels(city="jakarta")._sum.get()
+
+    assert not stream.poll_once(None, s3, "lake", cities, "mock-forecast", 10)
+
+    assert stream.WEATHER_POLL_TOTAL.labels(city="jakarta", status="success")._value.get() == success_before + 1
+    assert stream.WEATHER_POLL_TOTAL.labels(city="medan", status="failure")._value.get() == failure_before + 1
+    assert stream.WEATHER_WRITE_FAILURES_TOTAL.labels(city="medan")._value.get() == writes_before + 1
+    assert stream.WEATHER_POLL_DURATION_SECONDS.labels(city="jakarta")._sum.get() >= duration_before
+    assert stream.WEATHER_LAST_SUCCESS_TIMESTAMP_SECONDS.labels(city="jakarta")._value.get() > 0
+
+
+def test_metrics_server_failure_does_not_crash_stream(monkeypatch):
+    start = Mock(side_effect=OSError("port already in use"))
+    monkeypatch.setattr(stream, "start_http_server", start)
+
+    stream.start_metrics_server(9102)
+
+    start.assert_called_once_with(9102)

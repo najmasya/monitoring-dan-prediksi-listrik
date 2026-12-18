@@ -30,3 +30,93 @@ pipeline_stream_prediction:
     - rows:
         usage: "GAUGE"
         description: "Currently stored stream prediction rows by status, not a count of inference requests."
+
+pipeline_stream_prediction_window:
+  query: |
+    SELECT statuses.status, COALESCE(counts.rows, 0) AS rows
+    FROM (VALUES ('ok'), ('error'), ('fallback')) AS statuses(status)
+    LEFT JOIN (
+      SELECT status, COUNT(*) AS rows
+      FROM stream.fact_prediction
+      WHERE predicted_at >= NOW() - INTERVAL '15 minutes'
+      GROUP BY status
+    ) AS counts USING (status);
+  metrics:
+    - status:
+        usage: "LABEL"
+        description: "Prediction outcome in the latest 15-minute window."
+    - rows:
+        usage: "GAUGE"
+        description: "Stored stream predictions in the latest 15-minute window by status."
+
+pipeline_periodic_forecast:
+  query: |
+    SELECT
+      horizon,
+      COALESCE(EXTRACT(EPOCH FROM MAX(generated_at)), 0)::double precision AS generated_timestamp_seconds,
+      COALESCE(EXTRACT(EPOCH FROM MAX(period_start_wib)), 0)::double precision AS period_start_timestamp_seconds,
+      COUNT(*)::bigint AS rows,
+      SUM((predicted_peak_mw < predicted_average_mw)::int)::bigint AS peak_violations,
+      SUM((ABS(predicted_total_mwh - predicted_average_mw *
+        CASE horizon WHEN 'daily' THEN 24 ELSE 168 END) >
+        GREATEST(0.001, ABS(predicted_total_mwh) * 0.001))::int)::bigint AS energy_violations
+    FROM serving.demand_forecast_periodic
+    GROUP BY horizon;
+  metrics:
+    - horizon:
+        usage: "LABEL"
+        description: "Periodic forecast horizon: daily or weekly."
+    - generated_timestamp_seconds:
+        usage: "GAUGE"
+        description: "Latest periodic forecast generation time as Unix seconds."
+    - period_start_timestamp_seconds:
+        usage: "GAUGE"
+        description: "Latest forecast target period start as Unix seconds."
+    - rows:
+        usage: "GAUGE"
+        description: "Published periodic forecast rows."
+    - peak_violations:
+        usage: "GAUGE"
+        description: "Rows where predicted peak is below predicted average."
+    - energy_violations:
+        usage: "GAUGE"
+        description: "Rows where total MWh differs from average MW times period hours by more than 0.1 percent."
+
+pipeline_period_completeness:
+  query: |
+    WITH expected AS (
+      SELECT 'daily'::text AS horizon,
+             date_trunc('day', NOW() AT TIME ZONE 'Asia/Jakarta') - INTERVAL '1 day' AS period_start,
+             24::bigint AS expected_hours
+      UNION ALL
+      SELECT 'weekly'::text,
+             date_trunc('week', NOW() AT TIME ZONE 'Asia/Jakarta') - INTERVAL '7 days',
+             168::bigint
+    ), observed AS (
+      SELECT
+        'daily'::text AS horizon,
+        date_trunc('day', ts_utc AT TIME ZONE 'Asia/Jakarta') AS period_start,
+        COUNT(DISTINCT date_trunc('hour', ts_utc))::bigint AS observed_hours
+      FROM serving.demand_hourly
+      GROUP BY 1, 2
+      UNION ALL
+      SELECT
+        'weekly'::text,
+        date_trunc('week', ts_utc AT TIME ZONE 'Asia/Jakarta'),
+        COUNT(DISTINCT date_trunc('hour', ts_utc))::bigint
+      FROM serving.demand_hourly
+      GROUP BY 1, 2
+    )
+    SELECT e.horizon, e.expected_hours, COALESCE(o.observed_hours, 0)::bigint AS observed_hours
+    FROM expected e
+    LEFT JOIN observed o USING (horizon, period_start);
+  metrics:
+    - horizon:
+        usage: "LABEL"
+        description: "Closed WIB period horizon."
+    - expected_hours:
+        usage: "GAUGE"
+        description: "Expected unique hourly observations in the latest closed WIB period."
+    - observed_hours:
+        usage: "GAUGE"
+        description: "Observed unique hours in the latest closed WIB period."

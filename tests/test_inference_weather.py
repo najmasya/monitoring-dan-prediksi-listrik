@@ -25,8 +25,9 @@ def s3_error(code):
 class Bronze:
     def __init__(self):
         self.objects = {}
-        self.client = Mock(spec=["get_object", "close"])
+        self.client = Mock(spec=["get_object", "list_objects_v2", "close"])
         self.client.get_object.side_effect = self.get_object
+        self.client.list_objects_v2.side_effect = self.list_objects_v2
 
     def get_object(self, *, Bucket, Key):
         obj = self.objects.get(Key)
@@ -36,15 +37,22 @@ class Bronze:
             raise obj
         return obj
 
+    def list_objects_v2(self, *, Bucket, Prefix):
+        return {"Contents": [
+            {"Key": key, "LastModified": obj["LastModified"]}
+            for key, obj in self.objects.items()
+            if key.startswith(Prefix) and not isinstance(obj, Exception)
+        ]}
+
     @staticmethod
     def key(city):
         return f"bronze/stream/weather/city={city}/date=2026-01-31/20260131T180000Z.json"
 
-    def put(self, city, *, value=20, modified=CUTOFF, payload=None, **fields):
+    def put(self, city, *, value=20, modified=CUTOFF, payload=None, key=None, **fields):
         event = {"city": city, "datetime": SOURCE.isoformat().replace("+00:00", "Z"),
                  "temperature_2m": value, **fields}
         body = io.BytesIO(json.dumps(event).encode() if payload is None else payload)
-        self.objects[self.key(city)] = {"LastModified": modified, "Body": body}
+        self.objects[key or self.key(city)] = {"LastModified": modified, "Body": body}
         return body
 
 
@@ -85,11 +93,43 @@ def test_exact_keys_and_weighted_mean_at_coverage_threshold(bronze):
     assert kwargs["config"].retries["total_max_attempts"] == 1
 
 
+def test_loads_temperature_and_humidity_from_each_object_once(bronze):
+    for city in set(CITIES) - {"surabaya", "denpasar"}:
+        bronze.put(city, value=30 if city == "jakarta" else 20,
+                   relative_humidity_2m=80 if city == "jakarta" else 60)
+
+    result = weather.load_weather_features(
+        TARGET, CUTOFF, [weather.TEMPERATURE_FEATURE, weather.HUMIDITY_FEATURE],
+    )
+
+    assert result == {
+        weather.TEMPERATURE_FEATURE: pytest.approx(23.5),
+        weather.HUMIDITY_FEATURE: pytest.approx(67.0),
+    }
+    assert bronze.client.get_object.call_count == len(CITIES)
+
+
+def test_uses_latest_observation_within_source_hour(bronze, monkeypatch, tmp_path):
+    catalog = tmp_path / "cities.json"
+    catalog.write_text('{"jakarta": {"weight": 1}}', encoding="utf-8")
+    monkeypatch.setenv("WEATHER_CITIES_FILE", str(catalog))
+    prefix = "bronze/stream/weather/city=jakarta/date=2026-01-31/"
+    for minute, value in (("05", 20), ("15", 30)):
+        observed = SOURCE.replace(minute=int(minute))
+        payload = json.dumps({
+            "city": "jakarta", "datetime": observed.isoformat().replace("+00:00", "Z"),
+            "temperature_2m": value,
+        }).encode()
+        bronze.put("jakarta", payload=payload, key=f"{prefix}20260131T18{minute}00Z.json")
+
+    assert weather.load_temperature(TARGET, CUTOFF) == 30
+    bronze.client.list_objects_v2.assert_called_once()
+
+
 @pytest.mark.parametrize("invalid", [
     {"modified": CUTOFF + timedelta(microseconds=1)},
     {"modified": None},
     {"modified": CUTOFF.replace(tzinfo=None)},
-    {"datetime": "2026-01-31T18:15:00Z"},
     {"datetime": "2026-01-31T18:00:00"},
     {"datetime": "not-a-timestamp"},
     {"payload": b'{"city":"medan","datetime":"2026-01-31T18:00:00Z","temperature_2m":20}'},

@@ -18,26 +18,24 @@ SUMMARY_KEYS = METRIC_KEYS + TEST_METRIC_KEYS + ["model_bytes", "fit_seconds", "
 
 
 def is_daily():
-    return FREQ == "daily"
+    return FREQ.startswith("daily")
 
 
 def is_weekly():
-    return FREQ == "weekly"
+    return FREQ.startswith("weekly")
 
 
 def target_column():
-    if is_weekly():
-        return features.WEEKLY_TARGET
-    if is_daily():
-        return features.DAILY_TARGET
+    if is_weekly() or is_daily():
+        return features.PEAK_TARGET if FREQ.endswith("_peak") else features.AVG_TARGET
     return features.TARGET
 
 
 def lag_column():
     if is_weekly():
-        return "lag_1w"
+        return f"{features._target_prefix(target_column())}_lag_1w"
     if is_daily():
-        return "lag_1d"
+        return f"{features._target_prefix(target_column())}_lag_1d"
     return "lag_1h"
 
 
@@ -48,12 +46,12 @@ def time_column():
 def load_frame():
     if is_weekly():
         raw = dataset.load_weekly_dataset()
-        prepared = features.build_weekly_features(raw)
-        return features.select_weekly_features(prepared)
+        prepared = features.build_weekly_features(raw, target_column())
+        return features.select_weekly_features(prepared, target_column())
     if is_daily():
         raw = dataset.load_daily_dataset()
-        prepared = features.build_daily_features(raw)
-        return features.select_daily_features(prepared)
+        prepared = features.build_daily_features(raw, target_column())
+        return features.select_daily_features(prepared, target_column())
     raw = dataset.load_dataset()
     prepared = features.build_features(raw)
     return features.select_features(prepared)
@@ -144,9 +142,9 @@ def tree_factory(model_class):
 
 def candidates(production_columns):
     if is_weekly():
-        seasonal_column = "lag_52w"
+        seasonal_column = f"{features._target_prefix(target_column())}_lag_52w"
     elif is_daily():
-        seasonal_column = "lag_7d"
+        seasonal_column = f"{features._target_prefix(target_column())}_lag_7d"
     else:
         seasonal_column = "lag_24h"
     return [

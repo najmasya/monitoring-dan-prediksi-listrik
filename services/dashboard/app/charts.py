@@ -171,6 +171,37 @@ def actual_predicted_chart(df: pd.DataFrame, height: int = 300) -> alt.Chart:
     return _style(chart, height=height)
 
 
+def periodic_forecast_chart(df: pd.DataFrame, height: int = 280) -> alt.Chart:
+    long = df.melt(
+        id_vars=["period_label", "period_end_label"],
+        value_vars=["predicted_average_mw", "predicted_peak_mw"],
+        var_name="series",
+        value_name="mw",
+    ).dropna(subset=["mw"])
+    long["series"] = long["series"].map(
+        {
+            "predicted_average_mw": "Average MW",
+            "predicted_peak_mw": "Peak MW",
+        }
+    )
+    chart = alt.Chart(long).mark_line(point=True, strokeWidth=2.2).encode(
+        x=alt.X("period_label:O", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("mw:Q", title="MW", scale=alt.Scale(zero=False)),
+        color=alt.Color(
+            "series:N",
+            title=None,
+            scale=alt.Scale(domain=["Average MW", "Peak MW"], range=[BLUE, ORANGE]),
+        ),
+        tooltip=[
+            alt.Tooltip("period_label:N", title="Mulai (WIB)"),
+            alt.Tooltip("period_end_label:N", title="Selesai (WIB)"),
+            alt.Tooltip("series:N", title="Metrik"),
+            alt.Tooltip("mw:Q", title="MW", format=",.1f"),
+        ],
+    )
+    return _style(chart.interactive(), height=height)
+
+
 def scatter_actual_predicted(df: pd.DataFrame, height: int = 300) -> alt.Chart:
     valid = df.dropna(subset=["actual", "predicted"])
     points = alt.Chart(valid).mark_circle(size=55, color=BLUE, opacity=0.7).encode(

@@ -64,7 +64,10 @@ def select_features(frame, min_non_null=10):
     return model_frame, columns
 
 
-DAILY_TARGET = "demand_daily"
+AVG_TARGET = "avg_demand_mw"
+PEAK_TARGET = "peak_demand_mw"
+DAILY_TARGET = AVG_TARGET
+WIB = "Asia/Jakarta"
 DAILY_BASE_FEATURES = [
     "dow_sin",
     "dow_cos",
@@ -82,20 +85,36 @@ DAILY_BASE_FEATURES = [
 ]
 
 
-def build_daily_features(frame):
+def _target_prefix(target):
+    if target == AVG_TARGET:
+        return "avg"
+    if target == PEAK_TARGET:
+        return "peak"
+    raise ValueError(f"Unknown period target: {target}")
+
+
+def _wib_dates(values):
+    dates = pd.to_datetime(values)
+    if dates.dt.tz is None:
+        return dates.dt.tz_localize(WIB)
+    return dates.dt.tz_convert(WIB)
+
+
+def build_daily_features(frame, target=DAILY_TARGET):
     data = frame.copy()
-    data["date"] = pd.to_datetime(data["date"], utc=True)
+    data["date"] = _wib_dates(data["date"])
     data = data.sort_values(["ba", "date"]).reset_index(drop=True)
-    grouped = data.groupby("ba", sort=False)["demand_daily"]
+    prefix = _target_prefix(target)
+    grouped = data.groupby("ba", sort=False)[target]
     for lag in (1, 7, 14, 30):
-        data[f"lag_{lag}d"] = grouped.shift(lag)
-    data["rolling_mean_7d"] = grouped.transform(
+        data[f"{prefix}_lag_{lag}d"] = grouped.shift(lag)
+    data[f"{prefix}_rolling_mean_7d"] = grouped.transform(
         lambda s: s.shift(1).rolling(7, min_periods=1).mean()
     )
-    data["rolling_mean_30d"] = grouped.transform(
+    data[f"{prefix}_rolling_mean_30d"] = grouped.transform(
         lambda s: s.shift(1).rolling(30, min_periods=1).mean()
     )
-    data["rolling_std_7d"] = grouped.transform(
+    data[f"{prefix}_rolling_std_7d"] = grouped.transform(
         lambda s: s.shift(1).rolling(7, min_periods=2).std()
     )
     dow = data["date"].dt.dayofweek
@@ -110,13 +129,18 @@ def build_daily_features(frame):
     return data
 
 
-def select_daily_features(frame):
-    columns = [column for column in DAILY_BASE_FEATURES if column in frame.columns]
-    model_frame = frame.dropna(subset=columns + [DAILY_TARGET]).reset_index(drop=True)
+def select_daily_features(frame, target=DAILY_TARGET):
+    prefix = _target_prefix(target)
+    columns = [
+        column if not column.startswith(("lag_", "rolling_")) else f"{prefix}_{column}"
+        for column in DAILY_BASE_FEATURES
+    ]
+    columns = [column for column in columns if column in frame.columns]
+    model_frame = frame.dropna(subset=columns + [target]).reset_index(drop=True)
     return model_frame, columns
 
 
-WEEKLY_TARGET = "demand_weekly"
+WEEKLY_TARGET = AVG_TARGET
 WEEKLY_BASE_FEATURES = [
     "woy_sin",
     "woy_cos",
@@ -131,20 +155,21 @@ WEEKLY_BASE_FEATURES = [
 ]
 
 
-def build_weekly_features(frame):
+def build_weekly_features(frame, target=WEEKLY_TARGET):
     data = frame.copy()
-    data["date"] = pd.to_datetime(data["date"], utc=True)
+    data["date"] = _wib_dates(data["date"])
     data = data.sort_values(["ba", "date"]).reset_index(drop=True)
-    grouped = data.groupby("ba", sort=False)["demand_weekly"]
+    prefix = _target_prefix(target)
+    grouped = data.groupby("ba", sort=False)[target]
     for lag in (1, 4, 52):
-        data[f"lag_{lag}w"] = grouped.shift(lag)
-    data["rolling_mean_4w"] = grouped.transform(
+        data[f"{prefix}_lag_{lag}w"] = grouped.shift(lag)
+    data[f"{prefix}_rolling_mean_4w"] = grouped.transform(
         lambda s: s.shift(1).rolling(4, min_periods=1).mean()
     )
-    data["rolling_mean_12w"] = grouped.transform(
+    data[f"{prefix}_rolling_mean_12w"] = grouped.transform(
         lambda s: s.shift(1).rolling(12, min_periods=1).mean()
     )
-    data["rolling_std_4w"] = grouped.transform(
+    data[f"{prefix}_rolling_std_4w"] = grouped.transform(
         lambda s: s.shift(1).rolling(4, min_periods=2).std()
     )
     woy = data["date"].dt.isocalendar().week.astype(int)
@@ -156,7 +181,12 @@ def build_weekly_features(frame):
     return data
 
 
-def select_weekly_features(frame):
-    columns = [column for column in WEEKLY_BASE_FEATURES if column in frame.columns]
-    model_frame = frame.dropna(subset=columns + [WEEKLY_TARGET]).reset_index(drop=True)
+def select_weekly_features(frame, target=WEEKLY_TARGET):
+    prefix = _target_prefix(target)
+    columns = [
+        column if not column.startswith(("lag_", "rolling_")) else f"{prefix}_{column}"
+        for column in WEEKLY_BASE_FEATURES
+    ]
+    columns = [column for column in columns if column in frame.columns]
+    model_frame = frame.dropna(subset=columns + [target]).reset_index(drop=True)
     return model_frame, columns

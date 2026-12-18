@@ -95,6 +95,32 @@ Invoke-RestMethod 'http://127.0.0.1:8000/health'
 
 Lanjutkan hanya jika `status=ok`, `db_ok=true`, `model_loaded=true`, `model_version=demand_hourly_forecaster@champion_hourly`, dan `model_version_number` cocok dengan versi alias di MLflow. HTTP 200 dengan `status=degraded` bukan bukti siap. Jika model belum termuat, periksa `docker compose @stack logs --tail 100 inference-api trainer mlflow` sebelum membuka forwarding.
 
+### Prediksi harian dan mingguan
+
+Model periodik memakai hari dan minggu kalender `Asia/Jakarta`. Setiap horizon melatih model rata-rata demand dan peak demand secara independen; total energi diturunkan secara konsisten sebagai rata-rata MW dikali 24 atau 168 jam. Hanya hari dengan tepat 24 observasi unik dan minggu Senin-Minggu dengan tepat 168 observasi unik yang dipakai.
+
+```powershell
+$secret = Read-Host 'JOB_RUNNER_TOKEN' -AsSecureString
+$token = [System.Net.NetworkCredential]::new('', $secret).Password
+$headers = @{ 'X-Token' = $token }
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8082/daily-train' -Headers $headers
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8082/weekly-train' -Headers $headers
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8082/daily-forecast' -Headers $headers
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8082/weekly-forecast' -Headers $headers
+Remove-Variable secret, token, headers
+```
+
+Model yang lolos tersedia sebagai `champion_daily_avg`, `champion_daily_peak`, `champion_weekly_avg`, dan `champion_weekly_peak`. Forecast ditulis ke `gold/marts/demand_forecast_daily.parquet` dan `gold/marts/demand_forecast_weekly.parquet`.
+
+Untuk database serving yang sudah memiliki volume, terapkan tabel periodik sekali lalu publikasikan kedua forecast:
+
+```powershell
+docker compose @stack exec -T postgres-serving sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/06-periodic-forecast.sql'
+docker compose @stack exec -T -e PYTHONPATH=/opt/airflow/dags airflow-scheduler python -c "from utils.postgres_writer import publish_periodic_forecasts_to_postgres; print(publish_periodic_forecasts_to_postgres())"
+```
+
+Hasil dapat dibaca melalui `/forecast/periodic?horizon=daily&ba=ID` dan `/forecast/periodic/latest?horizon=weekly&ba=ID`. Dashboard Forecast menampilkan rata-rata demand MW, total energi MWh, dan peak demand MW.
+
 ## 5. Aktifkan prediksi live
 
 Set `INFERENCE_URL=http://inference-api:8000` di `.env` setelah verifikasi model. Gunakan alamat internal ini, bukan port host atau `127.0.0.1`. Terapkan perubahan hanya ke consumer, tanpa menghapus volume:
@@ -183,7 +209,7 @@ Gold mempertahankan target `total_load_mw` dan cakupan setiap variabel cuaca. Fi
 Setelah stack utama berjalan, aktifkan profil monitoring dari sesi PowerShell yang sama:
 
 ```powershell
-docker compose @stack --profile monitoring up -d --no-build --no-deps producer consumer prometheus alertmanager blackbox-exporter kafka-exporter postgres-airflow-exporter postgres-mlflow-exporter postgres-serving-exporter
+docker compose @stack --profile monitoring --profile weather-stream up -d producer consumer trainer weather-stream prometheus alertmanager blackbox-exporter kafka-exporter postgres-airflow-exporter postgres-mlflow-exporter postgres-serving-exporter
 ```
 
 Perintah ini dapat membuat ulang producer dan consumer agar endpoint heartbeat internal tersedia. Kafka dan volume data tidak dihapus. Buka [Prometheus](http://127.0.0.1:9090), [Targets](http://127.0.0.1:9090/targets), dan [Alerts](http://127.0.0.1:9090/alerts). Port host bisa diubah dengan `PROMETHEUS_PORT`. Exporter tidak memublikasikan port ke host. Prometheus menyimpan riwayat selama 15 hari pada volume terpisah.
@@ -198,8 +224,15 @@ Perintah ini dapat membuat ulang producer dan consumer agar endpoint heartbeat i
 | Database Airflow, MLflow, dan serving | `pg_up` dan statistik PostgreSQL |
 | Usia observasi live dan prediksi terakhir | `time() - pipeline_live_demand_latest_timestamp_seconds` dan `time() - pipeline_stream_prediction_latest_timestamp_seconds`; timestamp `0` berarti belum ada data |
 | Jumlah baris prediksi tersimpan | `pipeline_stream_prediction_rows` per status |
+| Outcome prediksi 15 menit | `pipeline_stream_prediction_window_rows` per status |
+| Job dan promosi trainer | `pipeline_job_runs_total`, `pipeline_job_duration_seconds`, `pipeline_job_last_success_timestamp_seconds`, dan `ml_promotion_total` |
+| Polling dan freshness cuaca per kota | `weather_poll_total`, `weather_poll_duration_seconds`, dan `weather_last_success_timestamp_seconds` |
+| Freshness forecast daily/weekly | `pipeline_periodic_forecast_generated_timestamp_seconds` dan `pipeline_periodic_forecast_period_start_timestamp_seconds` |
+| Konsistensi forecast periodik | `pipeline_periodic_forecast_peak_violations` dan `pipeline_periodic_forecast_energy_violations` |
+| Kelengkapan periode WIB terakhir | `pipeline_period_completeness_observed_hours` dibandingkan dengan `pipeline_period_completeness_expected_hours` |
+| Pengiriman Telegram | `alertmanager_notifications_total` dan `alertmanager_notifications_failed_total` |
 
-Untuk probe HTTP, `up=1` berarti Prometheus bisa membaca hasil probe; `probe_success=1` baru berarti target lulus. Alert freshness ditujukan untuk mode live; replay historis bisa memicu peringatan dan ketiadaan observasi awal harus dicek dari timestamp `0`. Alert diteruskan ke Alertmanager internal; secara default tidak ada notifikasi keluar. Job sekali jalan (`*-init`, `weather-backfill`) dan profil `weather-stream` opsional tidak menjadi target tetap.
+Untuk probe HTTP, `up=1` berarti Prometheus bisa membaca hasil probe; `probe_success=1` baru berarti target lulus. Alert freshness ditujukan untuk mode live; replay atau Gold historis yang belum diperbarui akan memicu peringatan target forecast dan completeness secara sengaja. Alert diteruskan ke Alertmanager internal; notifikasi keluar mengikuti receiver lokal yang dikonfigurasi. Job sekali jalan (`*-init`, `weather-backfill`) tidak menjadi target tetap.
 
 ### Dashboard Grafana (opsional)
 
@@ -211,7 +244,7 @@ docker compose @stack --profile grafana up -d --no-deps grafana
 
 Buka [Energy Intelligence - Monitoring](http://127.0.0.1:3000/d/energy-monitoring/energy-intelligence-monitoring). Pada login pertama, gunakan `admin` / `admin`, lalu ganti kata sandi. Grafana hanya mendengarkan di loopback host; ubah `GRAFANA_PORT` di `.env` bila port 3000 sudah dipakai. Pengaturan pengguna tersimpan di volume `grafana_data`.
 
-Sumber data Prometheus dan dashboard dikonfigurasi otomatis. Dashboard merangkum keberhasilan scrape dan probe HTTP, trafik dan latensi p95 API, Kafka consumer lag, serta usia observasi dan prediksi. Grafik trafik mengecualikan `/metrics` dan `/health`; p95 bisa kosong saat tidak ada request aplikasi. Lihat [Prometheus Targets](http://127.0.0.1:9090/targets) untuk detail setiap target. Evaluasi alert dan notifikasi Telegram tetap ditangani Prometheus dan Alertmanager, bukan Grafana.
+Sumber data Prometheus dan dashboard dikonfigurasi otomatis. Dashboard merangkum scrape/probe, trafik dan latensi API, Kafka lag, usia observasi dan forecast, kelengkapan periode WIB, job trainer, cuaca per kota, outcome prediksi, dan kegagalan Telegram. Grafik trafik mengecualikan `/metrics` dan `/health`; p95 bisa kosong saat tidak ada request aplikasi. Lihat [Prometheus Targets](http://127.0.0.1:9090/targets) untuk detail setiap target. Evaluasi alert dan notifikasi Telegram tetap ditangani Prometheus dan Alertmanager, bukan Grafana.
 
 ### Notifikasi Telegram (opsional)
 
@@ -242,14 +275,14 @@ Sumber data Prometheus dan dashboard dikonfigurasi otomatis. Dashboard merangkum
 
    Notifikasi aktif seharusnya masuk setelah `group_wait` (15 detik); pesan pulih dapat menyusul pada interval pengiriman berikutnya (hingga sekitar 5 menit setelah tes berakhir). Tes ini menguji Alertmanager ke Telegram, bukan evaluasi aturan Prometheus. Jika pesan tidak masuk, periksa `docker compose @stack --profile monitoring logs --tail 50 alertmanager` secara lokal. Redaksi token sebelum membagikan log. Untuk kembali ke mode lokal, hapus `ALERTMANAGER_CONFIG_DIR` dari `.env` lalu buat ulang Alertmanager dengan perintah di langkah 4.
 
-### Uji model per jam dengan suhu
+### Uji ablation model per jam dengan cuaca
 
 ```powershell
 docker compose @stack build trainer
-docker compose @stack run --rm --no-deps -e OMP_NUM_THREADS=2 trainer python -m app.weather_train --promote
+docker compose @stack run --rm -e OMP_NUM_THREADS=2 trainer python -m app.weather_train
 ```
 
-Trainer membandingkan dua HistGB pada baris yang sama. Kandidat cuaca menggunakan suhu regional 12 kota dari tepat 24 jam sebelum jam target UTC (cakupan bobot minimum 80%). Hasil ada di eksperimen MLflow `demand_forecasting_hourly_weather`. Ini evaluasi retrospektif: Gold tidak menyimpan waktu kedatangan data cuaca. Tanpa `--promote`, hasil hanya dicatat ke MLflow. Dengan flag itu, alias terpisah `demand_hourly_weather_forecaster@champion_weather` dibuat atau diperbarui hanya jika MAE mengalahkan baseline tanpa cuaca dan persistence pada validasi serta tes.
+Trainer membandingkan baseline dan seluruh kombinasi suhu, kelembapan, serta curah hujan pada baris yang sama. Fitur cuaca memakai agregat regional 12 kota dari tepat 24 jam sebelum jam target UTC dengan cakupan bobot minimum 80%. Pemenang dipilih dari MAE validasi; hasil validasi dan tes semua kandidat dicatat di eksperimen MLflow `demand_forecasting_hourly_weather`. Ini evaluasi retrospektif: Gold tidak menyimpan waktu kedatangan data cuaca. Tanpa `--promote`, hasil hanya dicatat ke MLflow. Promosi dibatasi ke kandidat suhu dan/atau kelembapan; definisi curah hujan live belum setara dengan data historis per jam.
 
 Biarkan `WEATHER_MODEL_ENABLED=false` jika tidak ada kandidat yang lolos. Jika alias tersedia, nyalakan `weather-stream` (langkah di atas), set `WEATHER_MODEL_ENABLED=true`, lalu jalankan:
 
