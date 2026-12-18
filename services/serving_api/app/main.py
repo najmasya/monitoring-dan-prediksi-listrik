@@ -7,14 +7,16 @@ OpenAPI otomatis, validasi tanggal (4xx), dan ``/metrics`` untuk Prometheus.
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Any
 
 import psycopg
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from . import db, queries
+from . import db, observations, queries
 from .schemas import (
     DemandPoint,
     ForecastAccuracyPoint,
@@ -52,6 +54,24 @@ def health() -> dict[str, Any]:
 @app.get("/dimensions")
 def get_dimensions() -> dict[str, Any]:
     return queries.dimensions()
+
+
+@app.get("/observations", responses={503: {"description": "Bronze unavailable or scan limit exceeded"}})
+def get_observations(
+    source: observations.Source,
+    location: str = Query(..., min_length=1, max_length=64, description="Demand zone or weather city slug"),
+    limit: int = Query(50, ge=1, le=200),
+) -> list[observations.Observation]:
+    """Read stream observations, newest first, from today and the previous six UTC dates."""
+    pattern = observations.ZONE_PATTERN if source == "demand" else observations.CITY_PATTERN
+    if not re.fullmatch(pattern, location):
+        raise HTTPException(status_code=422, detail=f"Invalid {source} location")
+    try:
+        return observations.recent(source, location, limit)
+    except observations.ObservationsUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(status_code=503, detail="Bronze storage unavailable") from exc
 
 
 @app.get("/demand/profile")

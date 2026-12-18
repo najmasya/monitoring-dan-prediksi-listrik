@@ -1,0 +1,27 @@
+groups:
+  - name: single-node
+    rules:
+      - alert: ScrapeTargetDown
+        expr: up == 0
+        for: 2m
+      - alert: ServiceProbeFailed
+        expr: probe_success == 0
+        for: 2m
+      - alert: PostgresUnavailable
+        expr: pg_up == 0
+        for: 2m
+      - alert: PostgresExporterScrapeError
+        expr: pg_exporter_last_scrape_error == 1
+        for: 2m
+      - alert: StreamWorkerHeartbeatStale
+        expr: time() - stream_worker_heartbeat_timestamp_seconds > 180
+        for: 2m
+      - alert: KafkaDemandConsumerLag
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{topic="demand"} >= 0) > 10
+        for: 5m
+      - alert: LiveDemandStale
+        expr: (time() - pipeline_live_demand_latest_timestamp_seconds > 10800) and (pipeline_live_demand_latest_timestamp_seconds > 0)
+        for: 5m
+      - alert: StreamPredictionStale
+        expr: (time() - pipeline_stream_prediction_latest_timestamp_seconds > 7200) and (pipeline_live_demand_latest_timestamp_seconds > 0)
+        for: 5m

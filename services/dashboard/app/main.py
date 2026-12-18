@@ -5,6 +5,7 @@ Konsumsi Serving API dan MLflow Node C. Semua request berjalan server-side.
 from __future__ import annotations
 
 import html
+import json
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -22,6 +23,7 @@ import data
 VIEWS = {
     "Overview": "overview",
     "Demand Monitoring": "demand",
+    "Data Masuk": "observations",
     "Forecast": "forecast",
     "Generation Mix": "generation",
     "Prediction Stream": "predictions",
@@ -33,6 +35,7 @@ VIEWS = {
 TITLES = {
     "overview": "Operational Overview",
     "demand": "Demand Monitoring",
+    "observations": "Data Masuk",
     "forecast": "Forecast vs Actual",
     "generation": "Generation Mix",
     "predictions": "Prediction Stream",
@@ -44,6 +47,7 @@ TITLES = {
 SUBTITLES = {
     "overview": "Demand, generation, forecast, and system health in one view.",
     "demand": "Hourly demand, profile, coverage, and missing data.",
+    "observations": "Observasi listrik dan cuaca terbaru yang tersimpan di Bronze MinIO.",
     "forecast": "Actual demand compared with model predictions.",
     "generation": "Generation by fuel and renewable contribution.",
     "predictions": "Live inference results from the Node A stream.",
@@ -949,6 +953,25 @@ def render_data(health: dict, zone: str) -> None:
     render_service_health(health, payload)
 
 
+@st.fragment(run_every="15s")
+def render_observations(source: str, location: str) -> None:
+    st.caption("50 observasi terbaru dalam 7 tanggal UTC terakhir. Diperbarui setiap 15 detik.")
+    rows = api.api_get_now("/observations", {"source": source, "location": location, "limit": 50})
+    if not isinstance(rows, list):
+        st.warning("Data Bronze tidak dapat dibaca. Periksa status penyimpanan dan Serving API.")
+        return
+    if not rows:
+        st.info("Belum ada observasi terbaru untuk pilihan ini.")
+        return
+    labels = {"observed_at": "Waktu observasi (UTC)", "total_load_mw": "Beban (MW)"}
+    if source == "weather":
+        labels = {"observed_at": labels["observed_at"], "temperature_2m": "Suhu (°C)",
+                  "relative_humidity_2m": "Kelembapan (%)", "precipitation": "Presipitasi (mm)"}
+    frame = pd.DataFrame(rows).reindex(columns=list(labels))
+    frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True).dt.strftime("%Y-%m-%d %H:%M:%S")
+    st.dataframe(frame.rename(columns=labels), hide_index=True, use_container_width=True)
+
+
 def _reset_filters() -> None:
     for key in (
         "zone_filter",
@@ -996,7 +1019,7 @@ with st.sidebar:
     if st.session_state.get("zone_filter") not in zones:
         st.session_state["zone_filter"] = zones[0]
     zone = st.selectbox("Zona / Balancing Authority", zones, key="zone_filter")
-    preset = st.selectbox("Rentang data", PRESETS, key="range_preset")
+    preset = "7 hari terakhir" if view == "observations" else st.selectbox("Rentang data", PRESETS, key="range_preset")
 
     if preset == "Kustom":
         default_end = max_ts.date()
@@ -1033,7 +1056,8 @@ with st.sidebar:
         start_ts = max(start_ts, min_ts)
         start_date = start_ts.date()
         end_date = end_ts.date()
-        st.caption(f"{data.human_ts(start_ts)} → {data.human_ts(end_ts)}")
+        if view != "observations":
+            st.caption(f"{data.human_ts(start_ts)} → {data.human_ts(end_ts)}")
 
     st.button("Reset filter", on_click=_reset_filters)
 
@@ -1068,19 +1092,31 @@ st.markdown(
     "</div></div>",
     unsafe_allow_html=True,
 )
-st.markdown(
-    '<div class="ei-filterbar">'
-    f"<span>Zone <b>{esc(zone)}</b></span>"
-    f'<span class="ei-muted">{esc(start_date.isoformat())} → {esc(end_date.isoformat())} · UTC</span>'
-    f"<span class='ei-muted'>Data max {esc(data.human_ts(max_ts))}</span>"
-    "</div>",
-    unsafe_allow_html=True,
-)
+if view != "observations":
+    st.markdown(
+        '<div class="ei-filterbar">'
+        f"<span>Zone <b>{esc(zone)}</b></span>"
+        f'<span class="ei-muted">{esc(start_date.isoformat())} → {esc(end_date.isoformat())} · UTC</span>'
+        f"<span class='ei-muted'>Data max {esc(data.human_ts(max_ts))}</span>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
 if view == "overview":
     render_overview(range_params, zone, dimensions, mlflow_data, health)
 elif view == "demand":
     render_demand(range_params)
+elif view == "observations":
+    source_label = st.radio("Sumber observasi", ["Beban listrik", "Cuaca"], horizontal=True, key="bronze_source")
+    source = "weather" if source_label == "Cuaca" else "demand"
+    location = zone
+    if source == "weather":
+        try:
+            cities = json.loads((Path(__file__).resolve().parents[1] / "config" / "weather_cities.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cities = {"jakarta": {"name": "Jakarta"}}
+        location = st.selectbox("Kota", list(cities), format_func=lambda city: cities[city]["name"])
+    render_observations(source, location)
 elif view == "forecast":
     render_forecast(range_params, dimensions)
 elif view == "generation":

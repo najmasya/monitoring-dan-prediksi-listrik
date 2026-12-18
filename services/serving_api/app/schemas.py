@@ -5,6 +5,20 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
+class DemandObservation(BaseModel):
+    observed_at: datetime
+    zone: str
+    total_load_mw: float | None
+
+
+class WeatherObservation(BaseModel):
+    observed_at: datetime
+    city: str
+    temperature_2m: float | None
+    relative_humidity_2m: float | None
+    precipitation: float | None
+
+
 class DemandPoint(BaseModel):
     ba: str
     ts_utc: datetime

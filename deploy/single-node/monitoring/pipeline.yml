@@ -1,0 +1,32 @@
+# Load on the serving database with postgres_exporter --extend.query-path.
+pipeline:
+  query: |
+    SELECT
+      COALESCE(EXTRACT(EPOCH FROM (SELECT MAX(live_observed_at) FROM serving.demand_hourly)), 0)::double precision
+        AS live_demand_latest_timestamp_seconds,
+      COALESCE(EXTRACT(EPOCH FROM (SELECT MAX(predicted_at) FROM stream.fact_prediction)), 0)::double precision
+        AS stream_prediction_latest_timestamp_seconds;
+  metrics:
+    - live_demand_latest_timestamp_seconds:
+        usage: "GAUGE"
+        description: "Latest live demand source observation as Unix seconds, or 0 if none."
+    - stream_prediction_latest_timestamp_seconds:
+        usage: "GAUGE"
+        description: "Latest stream prediction insertion time as Unix seconds, or 0 if none."
+
+pipeline_stream_prediction:
+  query: |
+    SELECT statuses.status, COALESCE(counts.rows, 0) AS rows
+    FROM (VALUES ('ok'), ('error'), ('fallback')) AS statuses(status)
+    LEFT JOIN (
+      SELECT status, COUNT(*) AS rows
+      FROM stream.fact_prediction
+      GROUP BY status
+    ) AS counts USING (status);
+  metrics:
+    - status:
+        usage: "LABEL"
+        description: "Prediction outcome: ok, error, or fallback."
+    - rows:
+        usage: "GAUGE"
+        description: "Currently stored stream prediction rows by status, not a count of inference requests."

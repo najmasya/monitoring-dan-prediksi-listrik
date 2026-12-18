@@ -1,0 +1,52 @@
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+  - job_name: application
+    static_configs:
+      - targets: [inference-api:8000, serving-api:8001]
+  - job_name: stream-workers
+    static_configs:
+      - targets: [producer:9101, consumer:9101]
+  - job_name: kafka
+    static_configs:
+      - targets: [kafka-exporter:9308]
+  - job_name: postgres
+    static_configs:
+      - targets: [postgres-airflow-exporter:9187, postgres-mlflow-exporter:9187, postgres-serving-exporter:9187]
+  - job_name: availability
+    metrics_path: /probe
+    static_configs:
+      - targets:
+          - http://minio:9000/minio/health/ready
+          - http://mlflow:5000/health
+          - http://batch-ingest:8081/health
+          - http://trainer:8082/health
+          - http://dashboard:8501/_stcore/health
+          - http://inference-api:8000/health
+          - http://serving-api:8001/health
+        labels: {module: http_ok}
+      - targets: [http://airflow-webserver:8080/health]
+        labels: {module: airflow_health}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - source_labels: [module]
+        target_label: __param_module
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

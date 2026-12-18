@@ -33,6 +33,12 @@ x-minio-app-env: &minio-app-env
   MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:-pipeline}
   MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?set MINIO_APP_SECRET_KEY in .env}
 
+x-minio-serving-env: &minio-serving-env
+  MINIO_SERVING_ACCESS_KEY: ${MINIO_SERVING_ACCESS_KEY:-serving-observations}
+  MINIO_SERVING_SECRET_KEY: ${MINIO_SERVING_SECRET_KEY:-}
+  KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
+  LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+
 x-buckets-env: &buckets-env
   DQ_BUCKET: ${DQ_BUCKET:-dq-reports}
   QUARANTINE_BUCKET: ${QUARANTINE_BUCKET:-quarantine}
@@ -66,6 +72,19 @@ x-weather-scripts: &weather-scripts
 
 x-weather-cities-env: &weather-cities-env
   WEATHER_CITIES_FILE: /opt/airflow/weather_cities.json
+
+x-worker-monitor: &worker-monitor
+  type: bind
+  source: ./monitoring/worker_heartbeat.py
+  target: /opt/monitoring/worker_heartbeat.py
+  read_only: true
+  bind: { create_host_path: false }
+
+x-postgres-exporter: &postgres-exporter
+  image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+  profiles: [monitoring]
+  restart: unless-stopped
+  logging: *logging
 
 x-airflow: &airflow
   build: { context: ../../airflow }
@@ -200,8 +219,7 @@ services:
     depends_on:
       minio: { condition: service_healthy }
     environment:
-      <<: [*minio-root-env, *minio-app-env, *buckets-env]
-      LAKE_BUCKET: ${LAKE_BUCKET:-lake}
+      <<: [*minio-root-env, *minio-app-env, *buckets-env, *minio-serving-env]
       MLFLOW_BUCKET: ${MLFLOW_BUCKET:-mlflow-artifacts}
     entrypoint: [/bin/sh, -ec]
     command:
@@ -215,6 +233,42 @@ services:
         mc alias set app http://minio:9000 "$$MINIO_APP_ACCESS_KEY" "$$MINIO_APP_SECRET_KEY"
         mc ls "app/$$LAKE_BUCKET"
         mc ls "app/$$MLFLOW_BUCKET"
+        if [ -n "$$MINIO_SERVING_SECRET_KEY" ]; then
+          if [ "$$MINIO_SERVING_ACCESS_KEY" = "$$MINIO_ROOT_USER" ] || [ "$$MINIO_SERVING_ACCESS_KEY" = "$$MINIO_APP_ACCESS_KEY" ]; then
+            echo 'MINIO_SERVING_ACCESS_KEY must be distinct from root and pipeline users' >&2
+            exit 1
+          fi
+          case "$$KAFKA_TOPIC_DEMAND" in
+            ''|.|..|*[!a-zA-Z0-9_.-]*) echo 'Invalid KAFKA_TOPIC_DEMAND' >&2; exit 1 ;;
+          esac
+          policy=$$(mktemp)
+          trap 'rm -f "$$policy"' EXIT
+          printf '%s\n' '{
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:ListBucket",
+                "Resource": "arn:aws:s3:::'"$$LAKE_BUCKET"'",
+                "Condition": {"StringLike": {"s3:prefix": [
+                  "bronze/stream/electricity/'"$$KAFKA_TOPIC_DEMAND"'/date=*/demand_*",
+                  "bronze/stream/weather/city=*/date=*"
+                ]}}
+              },
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": [
+                  "arn:aws:s3:::'"$$LAKE_BUCKET"'/bronze/stream/electricity/'"$$KAFKA_TOPIC_DEMAND"'/date=*/demand_*.json",
+                  "arn:aws:s3:::'"$$LAKE_BUCKET"'/bronze/stream/weather/city=*/date=*/*.json"
+                ]
+              }
+            ]
+          }' > "$$policy"
+          mc admin policy create local serving-bronze-observations "$$policy"
+          mc admin user add local "$$MINIO_SERVING_ACCESS_KEY" "$$MINIO_SERVING_SECRET_KEY"
+          mc admin policy attach local serving-bronze-observations --user "$$MINIO_SERVING_ACCESS_KEY"
+        fi
 
   postgres:
     image: postgres:16-alpine
@@ -377,8 +431,10 @@ services:
     logging: *logging
     depends_on:
       postgres-serving: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
     environment:
-      <<: *serving-db-env
+      <<: [*serving-db-env, *minio-serving-env]
+      MINIO_ENDPOINT: http://minio:9000
       TZ: ${TZ:-UTC}
       PORT: "8001"
       PG_USER: serving_ro
@@ -405,6 +461,8 @@ services:
       TZ: ${TZ:-UTC}
       SERVING_API_URL: http://serving-api:8001
       MLFLOW_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting_hourly_histgb}
+    volumes:
+      - ../../config/weather_cities.json:/srv/config/weather_cities.json:ro
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
     healthcheck:
@@ -417,6 +475,7 @@ services:
   producer:
     build: { context: ../../services/producer }
     image: energy-intel/producer:${IMAGE_TAG:-dev}
+    command: [python, /opt/monitoring/worker_heartbeat.py, app.main]
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -427,12 +486,14 @@ services:
       LIVE_POLL_INTERVAL_SECONDS: ${LIVE_POLL_INTERVAL_SECONDS:-3600}
       REPLAY_INTERVAL_SECONDS: ${REPLAY_INTERVAL_SECONDS:-2.0}
     volumes:
+      - *worker-monitor
       - ../../data:/srv/data:ro
       - ../../schemas:/srv/schemas:ro
     healthcheck: *app-heartbeat
 
   consumer:
     <<: *consumer-image
+    command: [python, /opt/monitoring/worker_heartbeat.py, app.main]
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -447,6 +508,7 @@ services:
       INFERENCE_URL: ${INFERENCE_URL:-}
       INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-5}
     volumes:
+      - *worker-monitor
       - stream_raw:/home/appuser
       - ../../schemas:/srv/schemas:ro
     healthcheck: *app-heartbeat
@@ -541,7 +603,98 @@ services:
     depends_on:
       minio-init: { condition: service_completed_successfully }
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring, grafana]
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=15d]
+
+  grafana:
+    image: grafana/grafana:12.4.3
+    profiles: [grafana]
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      - prometheus
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_UNIFIED_ALERTING_ENABLED: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - type: bind
+        source: ${ALERTMANAGER_CONFIG_DIR:-./monitoring/alertmanager}
+        target: /etc/alertmanager
+        read_only: true
+        bind:
+          create_host_path: false
+      - alertmanager_data:/alertmanager
+    command: [--config.file=/etc/alertmanager/config.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.27.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command: [--config.file=/etc/blackbox_exporter/config.yml]
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    command: [--kafka.server=kafka:9092]
+    depends_on:
+      kafka: { condition: service_healthy }
+
+  postgres-airflow-exporter:
+    <<: *postgres-exporter
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${AIRFLOW_DB_NAME:-airflow}?sslmode=disable
+      DATA_SOURCE_USER: ${AIRFLOW_DB_USER:-airflow}
+      DATA_SOURCE_PASS: ${AIRFLOW_DB_PASSWORD:?set AIRFLOW_DB_PASSWORD in .env}
+
+  postgres-mlflow-exporter:
+    <<: *postgres-exporter
+    environment:
+      DATA_SOURCE_URI: postgres-mlflow:5432/${MLFLOW_DB_NAME:-mlflow}?sslmode=disable
+      DATA_SOURCE_USER: ${MLFLOW_DB_USER:-mlflow}
+      DATA_SOURCE_PASS: ${MLFLOW_DB_PASSWORD:?set MLFLOW_DB_PASSWORD in .env}
+
+  postgres-serving-exporter:
+    <<: *postgres-exporter
+    environment:
+      DATA_SOURCE_URI: postgres-serving:5432/${SERVING_DB_NAME:-serving}?sslmode=disable
+      DATA_SOURCE_USER: serving_ro
+      DATA_SOURCE_PASS: ${SERVING_RO_PASSWORD:?set SERVING_RO_PASSWORD in .env}
+    volumes:
+      - ./monitoring/pipeline.yml:/etc/postgres_exporter/pipeline.yml:ro
+    command: [--extend.query-path=/etc/postgres_exporter/pipeline.yml, --disable-settings-metrics]
+
 volumes:
+  prometheus_data:
+  grafana_data:
+  alertmanager_data:
   kafka_data:
   minio_data:
   pg_airflow:

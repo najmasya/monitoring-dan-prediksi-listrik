@@ -30,6 +30,11 @@ class Settings:
     pg_db: str = os.getenv("PG_DB", "serving")
     pg_user: str = os.getenv("PG_USER", "serving_ro")
     pg_password: str = os.getenv("PG_PASSWORD", "change-me")
+    minio_endpoint: str = os.getenv("MINIO_ENDPOINT", "http://minio:9000")
+    minio_serving_access_key: str = os.getenv("MINIO_SERVING_ACCESS_KEY", "")
+    minio_serving_secret_key: str = os.getenv("MINIO_SERVING_SECRET_KEY", "")
+    lake_bucket: str = os.getenv("LAKE_BUCKET", "lake")
+    demand_topic: str = os.getenv("KAFKA_TOPIC_DEMAND", "demand")
 
 
 _GLOBAL_SETTINGS: Settings | None = None

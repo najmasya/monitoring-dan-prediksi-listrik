@@ -111,6 +111,8 @@ Verifikasi baris dari **event baru**: `status=ok`, model champion (bukan `naive-
 
 Buka dashboard `http://127.0.0.1:8501`. Pastikan **Serving API** dan **MLflow (C)** tampil Online. Pilih zona `ID`, cek data historis di **Demand Monitoring**, alias di **Models**, dan event, model, serta status prediksi di **Prediction Stream**. Cocokkan filter dengan waktu event UTC. Bila filter dashboard dibatasi rentang demand historis, cek event live yang lebih baru langsung lewat `/predictions`. Grafik actual vs predicted bisa belum tampil walaupun prediksi tersimpan, jika observasi untuk jam target belum tersedia.
 
+Menu **Data Masuk** menampilkan 50 observasi beban listrik per zona atau cuaca per kota dari Bronze MinIO selama tujuh tanggal UTC terakhir. Tampilan diperbarui setiap 15 detik dan tidak bergantung pada hasil prediksi. Untuk mengaktifkannya, isi `MINIO_SERVING_SECRET_KEY` dengan nilai acak yang berbeda dari kredensial MinIO lain. Pada stack yang sudah berjalan, jalankan `docker compose @stack run --rm --no-deps minio-init` untuk membuat akun baca terbatas, lalu `docker compose @stack up -d --build --no-deps serving-api dashboard`. Aktifkan `weather-stream` untuk menerima observasi cuaca baru.
+
 ### Tampilkan hasil test historis (opsional)
 
 Untuk mengisi **Forecast → Test historis** dengan hasil uji model aktif, jalankan dari root repo:
@@ -175,6 +177,70 @@ Hasil berisi satu baris per jam UTC yang tersedia. Jika jam bertumpuk, baris den
 Aktifkan dan picu DAG `weather_demand_to_gold` dengan `{"month":"2024-01"}` untuk satu bulan UTC atau `{}` untuk semua partisi Silver batch. Hasil ditulis ke `gold/batch/features/weather_demand_hourly/zone=ID/month=YYYY-MM/data.parquet`; rerun mengganti partisi yang sama.
 
 Gold mempertahankan target `total_load_mw` dan cakupan setiap variabel cuaca. Fiturnya mencakup kalender WIB (hari libur publik Indonesia dari `holidays`, tanpa cuti bersama), `heat_above_26c`, lag beban 1/24/168 jam, dan rata-rata 24 jam sebelumnya. Lag membaca partisi sebelumnya bila tersedia; jam yang hilang tidak diisi dengan nol, dan rolling memerlukan 24 nilai beban lengkap. Cuaca pada jam target hanya untuk analisis historis, bukan input prakiraan live.
+
+## 9. Monitoring Prometheus (opsional)
+
+Setelah stack utama berjalan, aktifkan profil monitoring dari sesi PowerShell yang sama:
+
+```powershell
+docker compose @stack --profile monitoring up -d --no-build --no-deps producer consumer prometheus alertmanager blackbox-exporter kafka-exporter postgres-airflow-exporter postgres-mlflow-exporter postgres-serving-exporter
+```
+
+Perintah ini dapat membuat ulang producer dan consumer agar endpoint heartbeat internal tersedia. Kafka dan volume data tidak dihapus. Buka [Prometheus](http://127.0.0.1:9090), [Targets](http://127.0.0.1:9090/targets), dan [Alerts](http://127.0.0.1:9090/alerts). Port host bisa diubah dengan `PROMETHEUS_PORT`. Exporter tidak memublikasikan port ke host. Prometheus menyimpan riwayat selama 15 hari pada volume terpisah.
+
+| Sinyal | Query atau sumber |
+|---|---|
+| Metrik HTTP inference dan serving | `http_requests_total`, `http_request_duration_seconds_bucket` |
+| Ketersediaan HTTP MinIO, MLflow, batch ingest, trainer, dashboard, dan kedua API | `probe_success`; ini memeriksa respons health, bukan keberhasilan job |
+| Airflow webserver, scheduler, dan metadata DB | `probe_success{module="airflow_health"}` memeriksa isi JSON `/health` |
+| Heartbeat producer dan consumer | `time() - stream_worker_heartbeat_timestamp_seconds` |
+| Kafka consumer lag | `kafka_consumergroup_lag{topic="demand"}` (sesuaikan jika topik diubah) |
+| Database Airflow, MLflow, dan serving | `pg_up` dan statistik PostgreSQL |
+| Usia observasi live dan prediksi terakhir | `time() - pipeline_live_demand_latest_timestamp_seconds` dan `time() - pipeline_stream_prediction_latest_timestamp_seconds`; timestamp `0` berarti belum ada data |
+| Jumlah baris prediksi tersimpan | `pipeline_stream_prediction_rows` per status |
+
+Untuk probe HTTP, `up=1` berarti Prometheus bisa membaca hasil probe; `probe_success=1` baru berarti target lulus. Alert freshness ditujukan untuk mode live; replay historis bisa memicu peringatan dan ketiadaan observasi awal harus dicek dari timestamp `0`. Alert diteruskan ke Alertmanager internal; secara default tidak ada notifikasi keluar. Job sekali jalan (`*-init`, `weather-backfill`) dan profil `weather-stream` opsional tidak menjadi target tetap.
+
+### Dashboard Grafana (opsional)
+
+Setelah stack utama dan profil `monitoring` berjalan, jalankan dari root proyek:
+
+```powershell
+docker compose @stack --profile grafana up -d --no-deps grafana
+```
+
+Buka [Energy Intelligence - Monitoring](http://127.0.0.1:3000/d/energy-monitoring/energy-intelligence-monitoring). Pada login pertama, gunakan `admin` / `admin`, lalu ganti kata sandi. Grafana hanya mendengarkan di loopback host; ubah `GRAFANA_PORT` di `.env` bila port 3000 sudah dipakai. Pengaturan pengguna tersimpan di volume `grafana_data`.
+
+Sumber data Prometheus dan dashboard dikonfigurasi otomatis. Dashboard merangkum keberhasilan scrape dan probe HTTP, trafik dan latensi p95 API, Kafka consumer lag, serta usia observasi dan prediksi. Grafik trafik mengecualikan `/metrics` dan `/health`; p95 bisa kosong saat tidak ada request aplikasi. Lihat [Prometheus Targets](http://127.0.0.1:9090/targets) untuk detail setiap target. Evaluasi alert dan notifikasi Telegram tetap ditangani Prometheus dan Alertmanager, bukan Grafana.
+
+### Notifikasi Telegram (opsional)
+
+1. Buat bot melalui `@BotFather` atau gunakan bot yang sudah ada. Untuk chat pribadi, buka chat bot dan kirim `/start`. Untuk grup, tambahkan bot, pastikan bot boleh mengirim pesan, lalu kirim perintah yang ditujukan ke bot, misalnya `/start@nama_bot`. Ambil nilai `message.chat.id` dari metode `getUpdates` pada [Telegram Bot API](https://core.telegram.org/bots/api#getupdates). Jangan tempel token di chat atau URL browser.
+2. Dari root proyek, siapkan konfigurasi lokal berikut (folder `secrets/` diabaikan Git):
+
+   ```powershell
+   New-Item -ItemType Directory -Force -Path 'secrets/alertmanager'
+   Copy-Item 'deploy/single-node/monitoring/alertmanager/telegram.example.yml' 'secrets/alertmanager/config.yml'
+   ```
+
+3. Ganti `chat_id` di `secrets/alertmanager/config.yml` dengan angka tujuan yang benar, termasuk tanda minus bila ada. Isi `secrets/alertmanager/telegram-bot-token` dengan token saja, dalam UTF-8 tanpa BOM. Jangan pakai tanda kutip dan jangan masukkan token ke command line atau Git.
+4. Tambahkan `ALERTMANAGER_CONFIG_DIR=../../secrets/alertmanager` ke `.env` (jalur relatif terhadap `deploy/single-node/`). Jalankan dari root proyek dengan `$stack` seperti di bagian awal:
+
+   ```powershell
+   docker compose @stack --profile monitoring run --rm --no-deps --entrypoint /bin/amtool alertmanager check-config /etc/alertmanager/config.yml
+   docker compose @stack --profile monitoring up -d --no-deps --force-recreate alertmanager
+   ```
+
+   Alertmanager tidak membuka port ke host. Jika Prometheus sudah berjalan sebelum konfigurasi integrasi ditambahkan, muat ulang konfigurasinya dengan `docker compose @stack --profile monitoring kill -s HUP prometheus`. Jika belum berjalan, jalankan perintah monitoring di atas.
+5. Uji pengiriman tanpa mematikan layanan. Gunakan nama alert unik agar pengulangan tes tidak terkena deduplikasi:
+
+   ```powershell
+   $testName = 'TelegramSmokeTest_' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+   $end = [DateTime]::UtcNow.AddMinutes(2).ToString('yyyy-MM-ddTHH:mm:ssZ')
+   docker compose @stack --profile monitoring exec -T alertmanager /bin/amtool --alertmanager.url=http://127.0.0.1:9093 alert add "alertname=$testName" --annotation='summary=Tes notifikasi Telegram' --end=$end
+   ```
+
+   Notifikasi aktif seharusnya masuk setelah `group_wait` (15 detik); pesan pulih dapat menyusul pada interval pengiriman berikutnya (hingga sekitar 5 menit setelah tes berakhir). Tes ini menguji Alertmanager ke Telegram, bukan evaluasi aturan Prometheus. Jika pesan tidak masuk, periksa `docker compose @stack --profile monitoring logs --tail 50 alertmanager` secara lokal. Redaksi token sebelum membagikan log. Untuk kembali ke mode lokal, hapus `ALERTMANAGER_CONFIG_DIR` dari `.env` lalu buat ulang Alertmanager dengan perintah di langkah 4.
 
 ### Uji model per jam dengan suhu
 
