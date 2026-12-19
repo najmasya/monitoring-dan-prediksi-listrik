@@ -47,6 +47,7 @@ class Settings:
 
     inference_url: str = os.getenv("INFERENCE_URL", "http://127.0.0.1:8000")
     inference_timeout_seconds: float = float(os.getenv("INFERENCE_TIMEOUT_SECONDS", "2.0"))
+    inference_api_token: str = os.getenv("API_OPERATOR_TOKEN", "")
 
 _GLOBAL_SETTINGS: Settings | None = None
 

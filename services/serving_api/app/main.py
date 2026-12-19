@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from . import db, observations, queries
+from . import db, observations, queries, security
 from .schemas import (
     DemandPoint,
     ForecastAccuracyPoint,
@@ -34,6 +34,7 @@ app = FastAPI(
 )
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
+app.middleware("http")(security.rbac_audit_middleware)
 
 
 @app.exception_handler(psycopg.Error)
@@ -278,3 +279,17 @@ def get_catalog() -> list[dict[str, Any]]:
 @app.get("/metadata")
 def get_metadata() -> list[dict[str, Any]]:
     return queries.metadata()
+
+
+@app.get("/admin/audit")
+def get_admin_audit(limit: int = Query(100, ge=1, le=500)) -> list[dict[str, Any]]:
+    return security.get_audit_entries(limit)
+
+
+@app.get("/admin/security-status")
+def get_security_status() -> dict[str, Any]:
+    return {
+        "auth_enabled": security.is_auth_enabled(),
+        "roles": ["viewer", "operator", "admin"],
+        "service": "serving_api",
+    }

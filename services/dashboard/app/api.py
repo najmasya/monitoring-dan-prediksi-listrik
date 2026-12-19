@@ -12,6 +12,7 @@ import requests
 import streamlit as st
 
 SERVING_API_URL = os.getenv("SERVING_API_URL", "http://127.0.0.1:8001").rstrip("/")
+SERVING_API_TOKEN = os.getenv("API_VIEWER_TOKEN", "") or os.getenv("API_OPERATOR_TOKEN", "")
 MLFLOW_URL = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000").rstrip("/")
 MODEL_NAME = os.getenv("MLFLOW_MODEL_NAME", "demand_hourly_forecaster")
 MODEL_ALIAS = os.getenv("MLFLOW_MODEL_ALIAS", "champion_hourly_histgb")
@@ -32,7 +33,10 @@ def is_error(payload: Any) -> bool:
 
 def _get(url: str, path: str, params: dict | None = None) -> Any:
     try:
-        resp = requests.get(f"{url}{path}", params=params or {}, timeout=TIMEOUT)
+        headers = {}
+        if url == SERVING_API_URL and SERVING_API_TOKEN and SERVING_API_TOKEN != "change-me":
+            headers["Authorization"] = f"Bearer {SERVING_API_TOKEN}"
+        resp = requests.get(f"{url}{path}", params=params or {}, headers=headers, timeout=TIMEOUT)
         resp.raise_for_status()
         return resp.json()
     except Exception as exc:  # noqa: BLE001
