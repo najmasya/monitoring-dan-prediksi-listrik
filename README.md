@@ -66,6 +66,7 @@ flowchart LR
 - `docs/10-backup-and-restore.md`: Prosedur & script backup/restore (`infra/scripts/backup-restore.ps1`).
 - `docs/11-data-dictionary-and-governance.md`: Data dictionary Bronze/Silver/Gold/Serving, ownership, retensi.
 - `docs/12-evidence-table-f01-f20.md`: Pemetaan requirement F-01 s.d. F-20.
+- `docs/13-f19-profiling-and-benchmark.md`: Hasil live benchmark model, serving, stream, batch, resource, dan analisis trade-off.
 
 *(Catatan: Konfigurasi multi-node opsional per laptop tersedia di `deploy/node-{a-ingest,b-medallion,c-train,d-serve}/docker-compose.yml` dan `docs/02-tailscale.md`.)*
 

@@ -8,6 +8,7 @@ Dokumen ini berisi ringkasan apa yang **sudah selesai** di repository dan apa ya
 - **Pipeline Utama (F-01 s.d. F-14):** Batch & stream ingest, Kafka + DLQ, Medallion (`bronze/silver/gold` Parquet), DQ Gate, Postgres Serving (`serving.*`, `stream.*`, `meta.*`), MLflow + Trainer + Inference API, Serving API, Streamlit Dashboard, dan Prometheus/Grafana/Alertmanager.
 - **RBAC & Audit Log (F-16):** Middleware `401`/`403` + structured audit log di `serving_api` & `inference_api`, unit test `tests/test_security_rbac.py`, dan `docs/08-security-and-audit.md`.
 - **Unit Test & Coverage (F-18):** `pytest` lulus dengan coverage **65%** (syarat minimal 40%).
+- **Profiling & Benchmark (F-19):** Full benchmark 5 frekuensi tercatat di eksperimen MLflow `model_benchmark`; profiling serving, stream, batch, dan resource beserta analisis trade-off tersedia di `docs/13-f19-profiling-and-benchmark.md`.
 - **Dokumentasi Wajib:**
   - `docs/09-architecture-decisions-and-resource-budget.md` (ADR-01..05 & Resource Budget)
   - `docs/10-backup-and-restore.md` + `infra/scripts/backup-restore.ps1` (F-17)
@@ -57,9 +58,6 @@ docker compose --env-file .env -f deploy/single-node/docker-compose.yml ps
    .\infra\scripts\backup-restore.ps1 -Action restore -BackupDir .\backups\<timestamp>
    ```
    Catat hasil checksum *before-after* dan durasi pemulihan ke `docs/10-backup-and-restore.md` / laporan.
-5. **Catat Profiling & Benchmark (F-19):**
-   - Catat throughput batch, p50/p95 stream freshness, latency p95 API dari Prometheus/Grafana, serta pemakaian CPU/RAM/disk (`docker stats`), lalu tuliskan analisis bottleneck-nya di laporan.
-
 ### Langkah D — Finalisasi Laporan & Video Demo (F-20)
 - Susun **Laporan Akhir** + **PPT Ringkas** berisi arsitektur Single-Node, ADR-01..05, Data Dictionary, Evidence Table (`docs/12-evidence-table-f01-f20.md`), daftar kontribusi tim, serta seluruh screenshot dari Langkah C.
 - Rekam **Video Demo** (alur end-to-end, quality gate, inference, security `401`/`403`, restart/restore, dan alert Telegram).
