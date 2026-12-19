@@ -60,6 +60,7 @@ def test_settings(tmp_path: Path) -> Settings:
         maps_replay_file="data/sample_electricity_maps.csv",
         maps_batch_file="data/sample_electricity_maps.csv",  # Gunakan sample CSV agar cepat di test
         replay_interval_seconds=0.0,
+        replay_start_date="",
     )
 
 
@@ -146,7 +147,7 @@ def test_producer_run_live_stream_from_api(test_settings: Settings, monkeypatch)
         "datetime": "2024-03-01T15:00:00.000Z",
         "updatedAt": "2024-03-01T15:35:00.000Z",
         "powerConsumptionTotal": 26500.0,
-        "powerProductionTotal": 26500.0,
+        "powerProductionTotal": 12345.0,
         "powerProductionBreakdown": {
             "coal": 16500.0,
             "gas": 4200.0,
@@ -181,3 +182,62 @@ def test_producer_run_live_stream_from_api(test_settings: Settings, monkeypatch)
     assert published == 1
     # 1 record -> 3 events di Kafka
     assert len(mock_client.messages) == 3
+
+
+def test_fetch_live_record_preserves_zero_demand_and_requires_demand(test_settings: Settings, monkeypatch):
+    from unittest.mock import MagicMock
+
+    import requests
+
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {
+        "zone": "ID",
+        "datetime": "2024-03-01T15:00:00Z",
+        "powerConsumptionTotal": 0.0,
+        "powerProductionTotal": 12345.0,
+    }
+    mock_resp.raise_for_status.return_value = None
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: mock_resp)
+
+    producer = StreamProducer(settings=test_settings, producer_client=MockKafkaProducer())
+    assert producer.fetch_live_record()["total_load_mw"] == 0.0
+
+    mock_resp.json.return_value = {
+        "zone": "ID",
+        "datetime": "2024-03-01T15:00:00Z",
+        "powerProductionTotal": 12345.0,
+    }
+    with pytest.raises(ValueError, match="powerConsumptionTotal"):
+        producer.fetch_live_record()
+
+
+def test_live_stream_retries_same_observation_after_publish_error(test_settings: Settings):
+    mock_client = MockKafkaProducer()
+    producer = StreamProducer(settings=test_settings, producer_client=mock_client)
+    record = {
+        "zone": "ID",
+        "datetime": "2024-03-01T15:00:00Z",
+        "total_load_mw": 26500.0,
+        "fuel_mix": {},
+        "source": "electricity_maps_live_api",
+        "stream_type": "live_telemetry",
+    }
+    attempts = 0
+    publish_record = producer.publish_record
+
+    def fail_once_then_publish(current_record):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("temporary Kafka publish failure")
+        return publish_record(current_record)
+
+    producer.fetch_live_record = lambda: record
+    producer.publish_record = fail_once_then_publish
+
+    assert producer.run_live_stream(
+        poll_interval_seconds=0.0,
+        max_polls=2,
+        touch_heartbeat=False,
+    ) == 1
+    assert attempts == 2

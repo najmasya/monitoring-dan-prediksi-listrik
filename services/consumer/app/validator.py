@@ -7,10 +7,10 @@ from typing import Any
 import jsonschema
 
 def _find_schemas_dir() -> Path:
+    resolved = Path(__file__).resolve()
     candidates = [
         Path.cwd() / "schemas",
-        Path(__file__).resolve().parents[2] / "schemas",
-        Path(__file__).resolve().parents[3] / "schemas",
+        *(p / "schemas" for p in resolved.parents),
         Path("/srv/schemas"),
         Path("/app/schemas"),
     ]

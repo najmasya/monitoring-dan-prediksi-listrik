@@ -13,6 +13,7 @@ yang dijalankan di **4 laptop** terpisah melalui **Tailscale**.
 | D | 4 | Serve | postgres-serving, inference-api, serving-api, dashboard | 5432, 8000, 8001, 8501 |
 
 Detail tanggung jawab per laptop: `docs/01-pembagian-kerja.md`. Setup Tailscale: `docs/02-tailscale.md`.
+Panduan menjalankan live streaming Node A: `docs/07-node-a-live-streaming-guide.md`.
 
 ## Alur lintas laptop
 
@@ -54,5 +55,7 @@ infra/      minio/ postgres/serving/ tailscale/acl.hujson scripts/
 docs/ tests/
 ```
 
-`services/*` saat ini **stub** (hanya `/health` / heartbeat) agar seluruh stack dapat dinyalakan dan
-health check lulus. Ganti isi `app/main.py` dengan implementasi asli tanpa mengubah kontrak health.
+Producer dan consumer streaming Node A memiliki implementasi replay/live, Kafka, validasi, serta
+pemrosesan event. Panduan Node A menjelaskan konfigurasi dan verifikasi integrasi live; koneksi ke
+Electricity Maps, MinIO, dan Inference API tetap perlu diuji pada jaringan serta kredensial yang
+digunakan saat deployment.

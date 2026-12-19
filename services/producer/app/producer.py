@@ -160,6 +160,7 @@ class StreamProducer:
         interval_seconds: float | None = None,
         file_override: str | None = None,
         touch_heartbeat: bool = True,
+        start_date: str | None = None,
     ) -> int:
 
         interval = (
@@ -167,6 +168,7 @@ class StreamProducer:
             if interval_seconds is not None
             else self.settings.replay_interval_seconds
         )
+        effective_start = start_date if start_date is not None else self.settings.replay_start_date
 
         data_file = file_override or self.settings.maps_batch_file or self.settings.maps_replay_file
         try:
@@ -185,6 +187,9 @@ class StreamProducer:
 
         try:
             for record in records_gen:
+                dt = str(record.get("datetime") or "")
+                if effective_start and dt and dt < effective_start:
+                    continue
                 res = self.publish_record(record)
                 sent_count += 1
 
@@ -237,7 +242,11 @@ class StreamProducer:
         raw = resp.json()
 
         dt = raw.get("datetime") or raw.get("updatedAt")
-        load = raw.get("powerConsumptionTotal") or raw.get("powerProductionTotal")
+        load = raw.get("powerConsumptionTotal")
+        if not dt:
+            raise ValueError("Respons Electricity Maps tidak memiliki datetime/updatedAt.")
+        if load is None:
+            raise ValueError("Respons Electricity Maps tidak memiliki powerConsumptionTotal.")
         mix = raw.get("powerProductionBreakdown") or raw.get("powerConsumptionBreakdown") or {}
         storage = raw.get("powerStorageBreakdown") or {}
         flows = raw.get("powerImportBreakdown") or {}
@@ -283,8 +292,8 @@ class StreamProducer:
                             dt,
                         )
                     else:
-                        last_seen_dt = dt
                         res = self.publish_record(record)
+                        last_seen_dt = dt
                         published_count += 1
                         logger.info(
                             "[LIVE API Poll #%d] Event live berhasil dipublikasikan: timestamp=%s (%d events: %s)",

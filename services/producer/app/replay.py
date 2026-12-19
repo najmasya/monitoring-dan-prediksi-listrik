@@ -27,10 +27,10 @@ def resolve_data_file(file_path: str | Path) -> Path:
     if p.is_absolute() and p.exists():
         return p
 
+    resolved = Path(__file__).resolve()
     candidates = [
         Path.cwd() / p,
-        Path(__file__).resolve().parents[3] / p,
-        Path(__file__).resolve().parents[2] / p,
+        *(parent / p for parent in resolved.parents),
         Path("/srv") / p,
         Path("/srv/data") / p.name,
     ]

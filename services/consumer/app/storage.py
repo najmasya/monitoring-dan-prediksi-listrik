@@ -33,10 +33,10 @@ class StreamStorageManager:
     def _resolve_local_raw_dir(self) -> Path:
         p = Path(self.settings.local_raw_dir)
         if not p.is_absolute():
+            resolved = Path(__file__).resolve()
             candidates = [
                 Path.cwd() / p,
-                Path(__file__).resolve().parents[3] / p,
-                Path(__file__).resolve().parents[2] / p,
+                *(parent / p for parent in resolved.parents),
                 Path("/srv") / p,
             ]
             for c in candidates:
