@@ -102,9 +102,13 @@ class StreamConsumer:
         }
 
         def _do_post() -> requests.Response:
+            headers = {}
+            if self.settings.inference_api_token and self.settings.inference_api_token != "change-me":
+                headers["Authorization"] = f"Bearer {self.settings.inference_api_token}"
             resp = self.http_session.post(
                 url,
                 json=payload,
+                headers=headers,
                 timeout=self.settings.inference_timeout_seconds,
             )
             if resp.status_code not in (200, 201):

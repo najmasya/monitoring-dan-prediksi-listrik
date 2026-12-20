@@ -1,0 +1,354 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1500" viewBox="0 0 1800 1500" role="img" aria-labelledby="title desc">
+  <title id="title">Energy Intelligence - Corrected As-Built Pipeline</title>
+  <desc id="desc">Architecture diagram separating batch electricity, live electricity stream, weather, training, serving, and monitoring flows.</desc>
+
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#263238" flood-opacity="0.12"/>
+    </filter>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2867b2"/>
+    </marker>
+    <marker id="arrow-teal" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#00897b"/>
+    </marker>
+    <marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#e47b25"/>
+    </marker>
+    <marker id="arrow-slate" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#53636f"/>
+    </marker>
+    <marker id="arrow-slate-start" markerWidth="10" markerHeight="10" refX="1" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M 10 0 L 0 5 L 10 10 z" fill="#53636f"/>
+    </marker>
+    <style>
+      .canvas { fill: #f7f5f0; }
+      .header { fill: #102a43; }
+      .layer { fill: #ffffff; stroke: #9aa8b2; stroke-width: 1.5; stroke-dasharray: 8 7; }
+      .layer-tag { fill: #102a43; }
+      .card { fill: #ffffff; stroke: #b5c0c8; stroke-width: 1.4; filter: url(#shadow); }
+      .card-blue { fill: #f3f8fe; stroke: #6c9fd1; }
+      .card-teal { fill: #effaf8; stroke: #53a99d; }
+      .card-orange { fill: #fff7ef; stroke: #dda265; }
+      .card-violet { fill: #f7f3fb; stroke: #9b82bc; }
+      .card-slate { fill: #f4f7f8; stroke: #8798a5; }
+      .title { font: 700 30px Inter, "Segoe UI", Arial, sans-serif; fill: #ffffff; }
+      .subtitle { font: 400 14px Inter, "Segoe UI", Arial, sans-serif; fill: #c8d8e6; }
+      .layer-title { font: 700 17px Inter, "Segoe UI", Arial, sans-serif; fill: #20313d; }
+      .tag-text { font: 700 13px Inter, "Segoe UI", Arial, sans-serif; fill: #ffffff; letter-spacing: 0.8px; }
+      .card-title { font: 700 16px Inter, "Segoe UI", Arial, sans-serif; fill: #172b3a; }
+      .card-text { font: 400 12.5px Inter, "Segoe UI", Arial, sans-serif; fill: #475864; }
+      .card-small { font: 400 11.5px Inter, "Segoe UI", Arial, sans-serif; fill: #5c6b75; }
+      .badge-text { font: 700 12px Inter, "Segoe UI", Arial, sans-serif; fill: #ffffff; }
+      .flow-label { font: 600 11.5px Inter, "Segoe UI", Arial, sans-serif; }
+      .legend { font: 600 12px Inter, "Segoe UI", Arial, sans-serif; fill: #e7eff5; }
+      .batch { fill: none; stroke: #2867b2; stroke-width: 3; marker-end: url(#arrow-blue); }
+      .stream { fill: none; stroke: #00897b; stroke-width: 3; marker-end: url(#arrow-teal); }
+      .weather { fill: none; stroke: #e47b25; stroke-width: 3; marker-end: url(#arrow-orange); }
+      .control { fill: none; stroke: #53636f; stroke-width: 2.2; stroke-dasharray: 7 6; marker-end: url(#arrow-slate); }
+      .readwrite { fill: none; stroke: #53636f; stroke-width: 2.4; marker-start: url(#arrow-slate-start); marker-end: url(#arrow-slate); }
+      .divider { stroke: #d8e0e5; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect class="canvas" width="1800" height="1500"/>
+  <rect class="header" width="1800" height="90"/>
+  <text class="title" x="46" y="41">Energy Intelligence - As-Built Data &amp; ML Pipeline</text>
+  <text class="subtitle" x="47" y="67">Single-node Docker deployment | tiga alur dipisahkan: batch listrik, stream listrik, dan cuaca</text>
+
+  <line x1="1115" y1="29" x2="1155" y2="29" stroke="#2867b2" stroke-width="4"/>
+  <text class="legend" x="1165" y="34">Batch</text>
+  <line x1="1245" y1="29" x2="1285" y2="29" stroke="#00897b" stroke-width="4"/>
+  <text class="legend" x="1295" y="34">Stream live</text>
+  <line x1="1410" y1="29" x2="1450" y2="29" stroke="#e47b25" stroke-width="4"/>
+  <text class="legend" x="1460" y="34">Cuaca</text>
+  <line x1="1545" y1="29" x2="1585" y2="29" stroke="#c8d8e6" stroke-width="3" stroke-dasharray="7 5"/>
+  <text class="legend" x="1595" y="34">Control / model</text>
+
+  <!-- Layer containers -->
+  <rect class="layer" x="30" y="112" width="1740" height="420" rx="22"/>
+  <rect x="185" y="99" width="365" height="28" fill="#ffffff"/>
+  <rect class="layer-tag" x="55" y="96" width="122" height="30" rx="15"/>
+  <text class="tag-text" x="116" y="116" text-anchor="middle">LAYER 1</text>
+  <text class="layer-title" x="195" y="117">Ingestion, Lakehouse &amp; Medallion</text>
+
+  <rect class="layer" x="30" y="565" width="1740" height="330" rx="22"/>
+  <rect x="185" y="552" width="405" height="28" fill="#ffffff"/>
+  <rect class="layer-tag" x="55" y="549" width="122" height="30" rx="15"/>
+  <text class="tag-text" x="116" y="569" text-anchor="middle">LAYER 2</text>
+  <text class="layer-title" x="195" y="570">Machine Learning, Tracking &amp; Registry</text>
+
+  <rect class="layer" x="30" y="950" width="1740" height="263" rx="22"/>
+  <rect x="185" y="937" width="350" height="28" fill="#ffffff"/>
+  <rect class="layer-tag" x="55" y="934" width="122" height="30" rx="15"/>
+  <text class="tag-text" x="116" y="954" text-anchor="middle">LAYER 3</text>
+  <text class="layer-title" x="195" y="955">Runtime Serving &amp; User Interface</text>
+
+  <rect class="layer" x="30" y="1247" width="1740" height="215" rx="22"/>
+  <rect x="185" y="1234" width="455" height="28" fill="#ffffff"/>
+  <rect class="layer-tag" x="55" y="1231" width="122" height="30" rx="15"/>
+  <text class="tag-text" x="116" y="1251" text-anchor="middle">LAYER 4</text>
+  <text class="layer-title" x="195" y="1252">Observability, Alerting, Security &amp; Recovery</text>
+
+  <!-- Main flow paths, drawn behind cards -->
+  <path class="stream" d="M 255 203 H 310"/>
+  <path class="stream" d="M 500 203 H 545"/>
+  <path class="stream" d="M 730 203 H 775"/>
+  <path class="stream" d="M 995 230 H 1040"/>
+
+  <path class="batch" d="M 255 335 H 310"/>
+  <path class="batch" d="M 500 335 H 1015 Q 1040 335 1040 310"/>
+
+  <path class="weather" d="M 255 457 H 545"/>
+  <path class="weather" d="M 755 457 H 1015 Q 1040 457 1040 385"/>
+
+  <path class="batch" d="M 1245 280 H 1280"/>
+  <path class="batch" d="M 1490 280 H 1520"/>
+  <path class="weather" d="M 1245 388 H 1260 Q 1280 388 1280 345"/>
+
+  <!-- Gold to training -->
+  <path class="batch" d="M 1630 430 V 545 H 205 V 630"/>
+  <path class="batch" d="M 330 722 H 375"/>
+  <path class="batch" d="M 625 722 H 670"/>
+  <path class="control" d="M 950 722 H 995"/>
+  <path class="control" d="M 1275 722 H 1320"/>
+
+  <!-- Cross-layer stream to inference -->
+  <path class="stream" stroke-dasharray="8 6" d="M 885 315 V 900 Q 885 918 860 918 H 275 V 992"/>
+  <text class="flow-label" x="550" y="911" fill="#00897b">POST /predict untuk event demand valid</text>
+
+  <!-- Champion model to inference -->
+  <path class="control" d="M 1515 842 V 905 H 390 Q 365 905 365 992"/>
+  <text class="flow-label" x="1040" y="886" fill="#53636f">load champion saat startup</text>
+
+  <!-- DQ publish to Postgres -->
+  <path class="batch" d="M 1685 430 V 915 H 745 V 992"/>
+  <text class="flow-label" x="1190" y="928" fill="#2867b2">publish Gold setelah DQ lulus</text>
+
+  <!-- Runtime paths -->
+  <path class="readwrite" d="M 430 1075 H 585"/>
+  <path class="batch" d="M 900 1075 H 1025"/>
+  <path class="batch" d="M 1305 1075 H 1395"/>
+  <path class="batch" d="M 1660 1075 H 1710"/>
+
+  <!-- Monitoring paths -->
+  <path class="control" d="M 745 1168 V 1288 H 430"/>
+  <path class="control" d="M 1165 1168 V 1288 H 430"/>
+  <path class="control" d="M 345 1352 H 430"/>
+  <path class="control" d="M 545 1348 H 655"/>
+  <path class="control" d="M 545 1378 H 990"/>
+  <path class="control" d="M 1190 1378 H 1280"/>
+  <path class="weather" stroke-dasharray="7 6" d="M 1685 370 H 1745 V 1318 H 1410 V 1338"/>
+
+  <!-- Layer 1 cards -->
+  <text class="card-small" x="70" y="157">SUMBER DATA</text>
+
+  <rect class="card card-teal" x="70" y="172" width="185" height="62" rx="12"/>
+  <circle cx="96" cy="203" r="15" fill="#00897b"/>
+  <text class="badge-text" x="96" y="207" text-anchor="middle">EM</text>
+  <text class="card-title" x="120" y="198">Electricity Maps</text>
+  <text class="card-small" x="120" y="217">Zone ID, hourly latest</text>
+
+  <rect class="card card-blue" x="70" y="304" width="185" height="62" rx="12"/>
+  <circle cx="96" cy="335" r="15" fill="#2867b2"/>
+  <text class="badge-text" x="96" y="339" text-anchor="middle">JS</text>
+  <text class="card-title" x="120" y="330">Historical Batch</text>
+  <text class="card-small" x="120" y="349">batch_raw.json / API</text>
+
+  <rect class="card card-orange" x="70" y="426" width="185" height="62" rx="12"/>
+  <circle cx="96" cy="457" r="15" fill="#e47b25"/>
+  <text class="badge-text" x="96" y="461" text-anchor="middle">OM</text>
+  <text class="card-title" x="120" y="452">Open-Meteo</text>
+  <text class="card-small" x="120" y="471">12 kota Indonesia</text>
+
+  <rect class="card card-teal" x="310" y="158" width="190" height="90" rx="14"/>
+  <text class="card-title" x="405" y="185" text-anchor="middle">Producer</text>
+  <text class="card-text" x="405" y="208" text-anchor="middle">Live poll / replay</text>
+  <text class="card-small" x="405" y="229" text-anchor="middle">Python event envelope</text>
+
+  <rect class="card card-teal" x="545" y="158" width="185" height="90" rx="14"/>
+  <text class="card-title" x="638" y="185" text-anchor="middle">Kafka 3.8</text>
+  <text class="card-text" x="638" y="207" text-anchor="middle">demand / generation</text>
+  <text class="card-small" x="638" y="228" text-anchor="middle">fuel_generation + DLQ</text>
+
+  <rect class="card card-teal" x="775" y="158" width="220" height="157" rx="14"/>
+  <text class="card-title" x="885" y="185" text-anchor="middle">Stream Consumer</text>
+  <line class="divider" x1="800" y1="198" x2="970" y2="198"/>
+  <text class="card-text" x="885" y="220" text-anchor="middle">Schema validation</text>
+  <text class="card-text" x="885" y="244" text-anchor="middle">Dedup event_id</text>
+  <text class="card-text" x="885" y="268" text-anchor="middle">Watermark / lateness</text>
+  <text class="card-text" x="885" y="292" text-anchor="middle">Retry + route to DLQ</text>
+
+  <rect class="card card-blue" x="310" y="290" width="190" height="90" rx="14"/>
+  <text class="card-title" x="405" y="317" text-anchor="middle">Batch Ingest :8081</text>
+  <text class="card-text" x="405" y="340" text-anchor="middle">Idempotent + checksum</text>
+  <text class="card-small" x="405" y="361" text-anchor="middle">Dipicu Airflow /run</text>
+
+  <rect class="card card-orange" x="545" y="412" width="210" height="90" rx="14"/>
+  <text class="card-title" x="650" y="439" text-anchor="middle">Weather Workers</text>
+  <text class="card-text" x="650" y="462" text-anchor="middle">Stream + ERA5 backfill</text>
+  <text class="card-small" x="650" y="483" text-anchor="middle">Langsung ke MinIO</text>
+
+  <rect class="card card-violet" x="1040" y="158" width="205" height="300" rx="16"/>
+  <circle cx="1143" cy="192" r="19" fill="#76579b"/>
+  <text class="badge-text" x="1143" y="196" text-anchor="middle">S3</text>
+  <text class="card-title" x="1143" y="230" text-anchor="middle">MinIO Bronze</text>
+  <line class="divider" x1="1065" y1="245" x2="1220" y2="245"/>
+  <text class="card-text" x="1068" y="270">Batch listrik</text>
+  <text class="card-small" x="1068" y="290">bronze/batch/electricity</text>
+  <text class="card-text" x="1068" y="326">Stream listrik</text>
+  <text class="card-small" x="1068" y="346">bronze/stream/electricity</text>
+  <text class="card-text" x="1068" y="382">Batch / stream cuaca</text>
+  <text class="card-small" x="1068" y="402">bronze/.../weather</text>
+  <text class="card-small" x="1068" y="435">JSON stream + Parquet batch</text>
+
+  <rect class="card card-blue" x="1280" y="158" width="210" height="300" rx="16"/>
+  <text class="card-title" x="1385" y="190" text-anchor="middle">Airflow + DuckDB</text>
+  <text class="card-small" x="1385" y="212" text-anchor="middle">Orkestrasi transformasi</text>
+  <line class="divider" x1="1305" y1="228" x2="1465" y2="228"/>
+  <rect x="1310" y="250" width="150" height="52" rx="10" fill="#e8f1fb"/>
+  <text class="card-title" x="1385" y="273" text-anchor="middle">Silver</text>
+  <text class="card-small" x="1385" y="291" text-anchor="middle">cleanse + quarantine</text>
+  <rect x="1310" y="319" width="150" height="52" rx="10" fill="#dceafb"/>
+  <text class="card-title" x="1385" y="342" text-anchor="middle">Gold</text>
+  <text class="card-small" x="1385" y="360" text-anchor="middle">marts + features</text>
+  <text class="card-small" x="1385" y="398" text-anchor="middle">DAG listrik dan cuaca</text>
+  <text class="card-small" x="1385" y="421" text-anchor="middle">berjalan terpisah</text>
+
+  <rect class="card card-blue" x="1520" y="158" width="220" height="272" rx="16"/>
+  <text class="card-title" x="1630" y="190" text-anchor="middle">DQ Gate &amp; Publish</text>
+  <line class="divider" x1="1545" y1="207" x2="1715" y2="207"/>
+  <text class="card-text" x="1630" y="237" text-anchor="middle">Threshold &gt;= 95%</text>
+  <text class="card-text" x="1630" y="265" text-anchor="middle">DQ report JSON</text>
+  <text class="card-text" x="1630" y="293" text-anchor="middle">Block publish on fail</text>
+  <text class="card-text" x="1630" y="321" text-anchor="middle">Upsert Postgres</text>
+  <text class="card-text" x="1630" y="349" text-anchor="middle">Record meta.lineage</text>
+  <rect x="1550" y="371" width="160" height="35" rx="17" fill="#2867b2"/>
+  <text class="badge-text" x="1630" y="393" text-anchor="middle">Gold approved</text>
+
+  <!-- Layer 2 cards -->
+  <rect class="card card-violet" x="80" y="630" width="250" height="210" rx="16"/>
+  <text class="card-title" x="205" y="665" text-anchor="middle">Gold Datasets - MinIO</text>
+  <line class="divider" x1="105" y1="683" x2="305" y2="683"/>
+  <text class="card-text" x="205" y="711" text-anchor="middle">gold/marts/demand_hourly</text>
+  <text class="card-text" x="205" y="739" text-anchor="middle">daily / weekly aggregates</text>
+  <text class="card-text" x="205" y="767" text-anchor="middle">weather features (opsional)</text>
+  <text class="card-small" x="205" y="805" text-anchor="middle">Parquet sebagai sumber training</text>
+
+  <rect class="card card-blue" x="375" y="630" width="250" height="210" rx="16"/>
+  <text class="card-title" x="500" y="665" text-anchor="middle">Feature Build &amp; Split</text>
+  <line class="divider" x1="400" y1="683" x2="600" y2="683"/>
+  <text class="card-text" x="500" y="711" text-anchor="middle">Lag 1h / 24h / 168h</text>
+  <text class="card-text" x="500" y="739" text-anchor="middle">Rolling + kalender</text>
+  <text class="card-text" x="500" y="767" text-anchor="middle">Split kronologis 70/15/15</text>
+  <text class="card-small" x="500" y="805" text-anchor="middle">Anti data leakage</text>
+
+  <rect class="card card-blue" x="670" y="630" width="280" height="210" rx="16"/>
+  <text class="card-title" x="810" y="665" text-anchor="middle">Trainer FastAPI :8082</text>
+  <line class="divider" x1="695" y1="683" x2="925" y2="683"/>
+  <text class="card-text" x="810" y="711" text-anchor="middle">HistGradientBoosting</text>
+  <text class="card-text" x="810" y="739" text-anchor="middle">RandomForest + GradientBoosting</text>
+  <text class="card-text" x="810" y="767" text-anchor="middle">MAE / RMSE / MAPE</text>
+  <text class="card-small" x="810" y="805" text-anchor="middle">Baseline persistence + promotion gate</text>
+
+  <rect class="card card-violet" x="995" y="630" width="280" height="210" rx="16"/>
+  <text class="card-title" x="1135" y="665" text-anchor="middle">MLflow :5000</text>
+  <line class="divider" x1="1020" y1="683" x2="1250" y2="683"/>
+  <text class="card-text" x="1135" y="711" text-anchor="middle">Tracking + Model Registry</text>
+  <text class="card-text" x="1135" y="744" text-anchor="middle">PostgreSQL: metadata</text>
+  <text class="card-text" x="1135" y="772" text-anchor="middle">MinIO: model artifacts</text>
+  <text class="card-small" x="1135" y="805" text-anchor="middle">Dataset version + git commit</text>
+
+  <rect class="card card-violet" x="1320" y="608" width="390" height="234" rx="16"/>
+  <text class="card-title" x="1515" y="642" text-anchor="middle">Registered Model Champions</text>
+  <line class="divider" x1="1345" y1="660" x2="1685" y2="660"/>
+  <rect x="1348" y="683" width="160" height="34" rx="17" fill="#76579b"/>
+  <text class="badge-text" x="1428" y="705" text-anchor="middle">champion_hourly</text>
+  <rect x="1522" y="683" width="160" height="34" rx="17" fill="#a07156"/>
+  <text class="badge-text" x="1602" y="705" text-anchor="middle">champion_weather*</text>
+  <text class="card-text" x="1515" y="749" text-anchor="middle">champion_daily_avg / daily_peak</text>
+  <text class="card-text" x="1515" y="779" text-anchor="middle">champion_weekly_avg / weekly_peak</text>
+  <text class="card-small" x="1515" y="817" text-anchor="middle">* model cuaca opsional, bukan horizon terpisah</text>
+
+  <!-- Layer 3 cards -->
+  <rect class="card card-teal" x="130" y="992" width="300" height="176" rx="16"/>
+  <text class="card-title" x="280" y="1027" text-anchor="middle">Inference API :8000</text>
+  <line class="divider" x1="155" y1="1044" x2="405" y2="1044"/>
+  <text class="card-text" x="280" y="1070" text-anchor="middle">POST /predict</text>
+  <text class="card-text" x="280" y="1098" text-anchor="middle">Build feature dari history</text>
+  <text class="card-text" x="280" y="1126" text-anchor="middle">Prediksi target +1 jam</text>
+  <text class="card-small" x="280" y="1152" text-anchor="middle">Writer role: app_writer</text>
+
+  <rect class="card card-slate" x="585" y="992" width="315" height="176" rx="16"/>
+  <text class="card-title" x="743" y="1027" text-anchor="middle">PostgreSQL Serving :5432</text>
+  <line class="divider" x1="610" y1="1044" x2="875" y2="1044"/>
+  <text class="card-text" x="743" y="1070" text-anchor="middle">serving.* Gold marts</text>
+  <text class="card-text" x="743" y="1098" text-anchor="middle">stream.fact_prediction</text>
+  <text class="card-text" x="743" y="1126" text-anchor="middle">meta.catalog + meta.lineage</text>
+  <text class="card-small" x="743" y="1152" text-anchor="middle">Trigger preserve_live_demand</text>
+
+  <rect class="card card-blue" x="1025" y="992" width="280" height="176" rx="16"/>
+  <text class="card-title" x="1165" y="1027" text-anchor="middle">Serving API :8001</text>
+  <line class="divider" x1="1050" y1="1044" x2="1280" y2="1044"/>
+  <text class="card-text" x="1165" y="1070" text-anchor="middle">27 route GET read-only</text>
+  <text class="card-text" x="1165" y="1098" text-anchor="middle">Validasi tanggal + RBAC</text>
+  <text class="card-text" x="1165" y="1126" text-anchor="middle">Role: serving_ro</text>
+  <text class="card-small" x="1165" y="1152" text-anchor="middle">Tidak memanggil Inference API</text>
+
+  <rect class="card card-orange" x="1395" y="992" width="265" height="176" rx="16"/>
+  <text class="card-title" x="1528" y="1027" text-anchor="middle">Streamlit :8501</text>
+  <line class="divider" x1="1420" y1="1044" x2="1635" y2="1044"/>
+  <text class="card-text" x="1528" y="1070" text-anchor="middle">9 workspace views</text>
+  <text class="card-text" x="1528" y="1098" text-anchor="middle">Altair interactive charts</text>
+  <text class="card-text" x="1528" y="1126" text-anchor="middle">Auto-refresh 15 detik</text>
+  <text class="card-small" x="1528" y="1152" text-anchor="middle">Serving API + MLflow</text>
+
+  <circle cx="1730" cy="1075" r="29" fill="#102a43"/>
+  <circle cx="1730" cy="1066" r="8" fill="#ffffff"/>
+  <path d="M 1716 1087 Q 1730 1075 1744 1087" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+  <text class="card-small" x="1730" y="1120" text-anchor="middle">Pengguna</text>
+
+  <!-- Layer 4 cards -->
+  <rect class="card card-slate" x="95" y="1290" width="250" height="125" rx="15"/>
+  <text class="card-title" x="220" y="1323" text-anchor="middle">Targets &amp; Exporters</text>
+  <text class="card-text" x="220" y="1352" text-anchor="middle">API /metrics + health probes</text>
+  <text class="card-text" x="220" y="1378" text-anchor="middle">Kafka + PostgreSQL exporters</text>
+  <text class="card-small" x="220" y="1402" text-anchor="middle">Worker heartbeat</text>
+
+  <rect class="card card-teal" x="430" y="1290" width="115" height="125" rx="15"/>
+  <text class="card-title" x="488" y="1334" text-anchor="middle">Prometheus</text>
+  <text class="card-text" x="488" y="1364" text-anchor="middle">:9090</text>
+  <text class="card-small" x="488" y="1392" text-anchor="middle">15d retention</text>
+
+  <rect class="card card-orange" x="655" y="1290" width="220" height="125" rx="15"/>
+  <text class="card-title" x="765" y="1334" text-anchor="middle">Grafana :3000</text>
+  <text class="card-text" x="765" y="1364" text-anchor="middle">Operational dashboard</text>
+  <text class="card-small" x="765" y="1392" text-anchor="middle">Query Prometheus</text>
+
+  <rect class="card card-orange" x="990" y="1290" width="200" height="125" rx="15"/>
+  <text class="card-title" x="1090" y="1334" text-anchor="middle">Alertmanager</text>
+  <text class="card-text" x="1090" y="1364" text-anchor="middle">Routing + grouping</text>
+  <text class="card-small" x="1090" y="1392" text-anchor="middle">Operational alerts</text>
+
+  <rect class="card card-teal" x="1280" y="1290" width="130" height="125" rx="15"/>
+  <text class="card-title" x="1345" y="1334" text-anchor="middle">Telegram</text>
+  <text class="card-text" x="1345" y="1364" text-anchor="middle">Real-time</text>
+  <text class="card-small" x="1345" y="1392" text-anchor="middle">DQ + ops alert</text>
+
+  <rect class="card card-slate" x="1500" y="1278" width="220" height="147" rx="15"/>
+  <text class="card-title" x="1610" y="1310" text-anchor="middle">Security &amp; Recovery</text>
+  <line class="divider" x1="1525" y1="1325" x2="1695" y2="1325"/>
+  <text class="card-text" x="1610" y="1350" text-anchor="middle">RBAC + bearer token</text>
+  <text class="card-text" x="1610" y="1377" text-anchor="middle">Audit log + loopback ports</text>
+  <text class="card-small" x="1610" y="1405" text-anchor="middle">Backup DB / MinIO + checksum</text>
+
+  <!-- Small route labels -->
+  <text class="flow-label" x="272" y="193" fill="#00897b">live / replay</text>
+  <text class="flow-label" x="272" y="325" fill="#2867b2">batch</text>
+  <text class="flow-label" x="305" y="447" fill="#e47b25">direct S3</text>
+  <text class="flow-label" x="447" y="1064" fill="#53636f">history + result</text>
+  <text class="flow-label" x="924" y="1064" fill="#2867b2">read</text>
+  <text class="flow-label" x="1328" y="1064" fill="#2867b2">REST</text>
+
+  <text class="card-small" x="900" y="1482" text-anchor="middle">Sumber kebenaran: konfigurasi dan implementasi repository aktif - diperbarui untuk deployment single-node</text>
+</svg>

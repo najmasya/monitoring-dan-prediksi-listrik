@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from . import db, predictor
+from . import db, predictor, security
 from .model import get_model, get_weather_model
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -28,6 +28,7 @@ app = FastAPI(
 )
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics")
+app.middleware("http")(security.rbac_audit_middleware)
 
 
 class PredictIn(BaseModel):
@@ -128,6 +129,20 @@ def ingest_weather(event: dict) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.error("Gagal menulis weather event %s: %s", event.get("event_id"), exc)
         raise HTTPException(status_code=503, detail="Gagal menulis weather stream") from exc
+
+
+@app.get("/admin/audit")
+def get_admin_audit(limit: int = 100) -> list[dict]:
+    return security.get_audit_entries(max(1, min(limit, 500)))
+
+
+@app.get("/admin/security-status")
+def get_security_status() -> dict:
+    return {
+        "auth_enabled": security.is_auth_enabled(),
+        "roles": ["viewer", "operator", "admin"],
+        "service": "inference_api",
+    }
 
 
 @app.on_event("startup")

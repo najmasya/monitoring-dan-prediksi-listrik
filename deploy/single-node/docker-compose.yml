@@ -427,6 +427,10 @@ services:
       WEATHER_MODEL_ENABLED: ${WEATHER_MODEL_ENABLED:-false}
       PG_USER: app_writer
       PG_PASSWORD: ${SERVING_WRITER_PASSWORD:?set SERVING_WRITER_PASSWORD in .env}
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
+      API_ADMIN_TOKEN: ${API_ADMIN_TOKEN:-}
+      API_OPERATOR_TOKEN: ${API_OPERATOR_TOKEN:-}
+      API_VIEWER_TOKEN: ${API_VIEWER_TOKEN:-}
     volumes:
       - *weather-catalog
     ports:
@@ -453,6 +457,10 @@ services:
       PORT: "8001"
       PG_USER: serving_ro
       PG_PASSWORD: ${SERVING_RO_PASSWORD:?set SERVING_RO_PASSWORD in .env}
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
+      API_ADMIN_TOKEN: ${API_ADMIN_TOKEN:-}
+      API_OPERATOR_TOKEN: ${API_OPERATOR_TOKEN:-}
+      API_VIEWER_TOKEN: ${API_VIEWER_TOKEN:-}
     ports:
       - "127.0.0.1:${SERVING_API_PORT:-8001}:8001"
     healthcheck:
@@ -474,6 +482,7 @@ services:
       <<: *mlflow-client-env
       TZ: ${TZ:-UTC}
       SERVING_API_URL: http://serving-api:8001
+      API_VIEWER_TOKEN: ${API_VIEWER_TOKEN:-}
       MLFLOW_EXPERIMENT: ${MLFLOW_EXPERIMENT:-demand_forecasting_hourly_histgb}
     volumes:
       - ../../config/weather_cities.json:/srv/config/weather_cities.json:ro
@@ -521,6 +530,7 @@ services:
       LOCAL_RAW_DIR: /home/appuser/raw
       INFERENCE_URL: ${INFERENCE_URL:-}
       INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-5}
+      API_OPERATOR_TOKEN: ${API_OPERATOR_TOKEN:-}
     volumes:
       - *worker-monitor
       - stream_raw:/home/appuser
