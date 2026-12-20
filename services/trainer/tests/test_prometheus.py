@@ -2,8 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 from prometheus_client.parser import text_string_to_metric_families
 
-from app import jobs
-from app.main import app
+from services.trainer.app import jobs
+from services.trainer.app.main import app
 
 
 client = TestClient(app)

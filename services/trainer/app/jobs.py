@@ -191,9 +191,27 @@ def candidate_specs(horizon):
     ]
 
 
+def _attach_horizon_weather(horizon, frame):
+    """Attach mandatory weather features for the given horizon when configured."""
+    if horizon == "hourly":
+        required = features.WEATHER_FEATURES
+        attacher = dataset.attach_hourly_weather
+    elif horizon.startswith("daily"):
+        required = features.DAILY_WEATHER_FEATURES
+        attacher = dataset.attach_daily_weather
+    else:
+        required = features.WEEKLY_WEATHER_FEATURES
+        attacher = dataset.attach_weekly_weather
+    if all(col in frame.columns for col in required):
+        return frame
+    if not config.MINIO_ACCESS_KEY:
+        return frame
+    return attacher(frame)
+
+
 def load_horizon_data(horizon):
     settings = horizon_settings(horizon)
-    raw = settings["loader"]()
+    raw = _attach_horizon_weather(horizon, settings["loader"]())
     prepared = settings["prepare"](raw)
     model_frame, columns = settings["select"](prepared)
     train_frame, val_frame, test_frame = split_data(
@@ -461,6 +479,26 @@ def champion_train_end(tags):
     return None, "unknown"
 
 
+def _champion_eval_columns(model, default_columns, frame):
+    """Resolve the feature columns expected by a loaded champion model."""
+    expected = None
+    metadata = getattr(model, "metadata", None)
+    if metadata is not None and hasattr(metadata, "get_input_schema"):
+        schema = metadata.get_input_schema()
+        if schema is not None and getattr(schema, "inputs", None):
+            names = [col.name for col in schema.inputs if getattr(col, "name", None)]
+            if names:
+                expected = names
+    if expected is None:
+        inner = getattr(getattr(model, "_model_impl", None), "sklearn_model", model)
+        raw_names = getattr(inner, "feature_names_in_", None)
+        if raw_names is not None:
+            expected = list(raw_names)
+    if expected and set(expected).issubset(frame.columns):
+        return expected
+    return default_columns
+
+
 def evaluate_champion(data):
     settings = data["settings"]
     metadata = mlflow_utils.champion_metadata(
@@ -471,14 +509,16 @@ def evaluate_champion(data):
     try:
         columns = data["columns"]
         model = mlflow_utils.load_champion(settings["model_name"], settings["alias"])
+        eval_columns = _champion_eval_columns(model, columns, data["test"])
         folds = data.get("folds") or [
             _fold_payload(1, data["train"], data["val"], settings["time_column"])
         ]
         fold_evaluations = [
-            evaluate_frame(model, fold["valid"], settings, columns) for fold in folds
+            evaluate_frame(model, fold["valid"], settings, eval_columns)
+            for fold in folds
         ]
         test_evaluation = evaluate_frame(
-            model, data["test"], settings, columns
+            model, data["test"], settings, eval_columns
         )
         combined = combine_evaluations(
             fold_evaluations, test_evaluation, len(data.get("final_train", data["train"]))
@@ -925,7 +965,7 @@ def filter_inference_rows(row, columns, time_column="ts_utc"):
 
 
 def batch_inference():
-    raw = dataset.load_dataset()
+    raw = _attach_horizon_weather("hourly", dataset.load_dataset())
     prepared = features.build_features(raw)
     model_frame, columns = features.select_features(prepared)
     if model_frame.empty:
@@ -979,7 +1019,7 @@ def batch_inference():
 
 
 def hourly_forecast():
-    raw = dataset.load_dataset()
+    raw = _attach_horizon_weather("hourly", dataset.load_dataset())
     _, columns = features.select_features(features.build_features(raw))
     model = mlflow_utils.load_champion(config.HOURLY_MODEL_NAME, config.HOURLY_MODEL_ALIAS)
     version = str(
@@ -994,6 +1034,7 @@ def hourly_forecast():
     extended = pd.concat(
         [ordered[["ba", "ts_utc", "demand_mwh"]], future], ignore_index=True
     )
+    extended = _attach_horizon_weather("hourly", extended)
     prepared = features.build_features(extended)
     row = prepared.merge(target, on=["ba", "ts_utc"], how="inner")
     if row.empty:
@@ -1062,6 +1103,7 @@ def _period_target_rows(raw, settings, step):
     extended = pd.concat(
         [raw[["ba", "date", target_name]], future], ignore_index=True
     ).drop_duplicates(["ba", "date"], keep="last")
+    extended = _attach_horizon_weather(settings["horizon"], extended)
     prepared = settings["prepare"](extended)
     _, columns = settings["select"](prepared)
     rows = prepared.merge(target_dates, on=["ba", "date"], how="inner")

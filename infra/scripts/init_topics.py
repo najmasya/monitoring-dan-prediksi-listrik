@@ -15,6 +15,7 @@ TOPIC_CONFIGS: dict[str, dict[str, int]] = {
     "demand": {"partitions": 3, "replication_factor": 1},
     "generation": {"partitions": 3, "replication_factor": 1},
     "fuel_generation": {"partitions": 3, "replication_factor": 1},
+    "weather": {"partitions": 3, "replication_factor": 1},
     "dlq": {"partitions": 1, "replication_factor": 1},
 }
 

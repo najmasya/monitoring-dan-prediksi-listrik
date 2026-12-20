@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import config, dataset, features, jobs
+from services.trainer.app import config, dataset, features, jobs
 
 
 def hourly_frame(rows=48):

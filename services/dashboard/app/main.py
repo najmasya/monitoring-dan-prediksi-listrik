@@ -1078,7 +1078,7 @@ def render_observations(source: str, location: str) -> None:
         labels = {"observed_at": labels["observed_at"], "temperature_2m": "Suhu (°C)",
                   "relative_humidity_2m": "Kelembapan (%)", "precipitation": "Presipitasi (mm)"}
     frame = pd.DataFrame(rows).reindex(columns=list(labels))
-    frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True).dt.strftime("%Y-%m-%d %H:%M:%S")
+    frame["observed_at"] = pd.to_datetime(frame["observed_at"], format="ISO8601", utc=True).dt.strftime("%Y-%m-%d %H:%M:%S")
     st.dataframe(frame.rename(columns=labels), hide_index=True, use_container_width=True)
 
 

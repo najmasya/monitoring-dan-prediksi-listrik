@@ -277,17 +277,21 @@ class MultiLocationProducer:
     
     def build_weather_event(self, metrics: WeatherMetrics) -> Dict[str, Any]:
         """Build standardized weather event for Kafka."""
-        event_id = f"weather:{metrics.location}:{int(time.time() * 1000)}"
+        event_id = f"weather:{metrics.location}:{metrics.timestamp.replace(':', '-')}"
         location_data = INDONESIA_LOCATIONS[metrics.location]
+        ingest_time = datetime.now(timezone.utc).isoformat()
         
         return {
             "event_id": event_id,
             "event_time": metrics.timestamp,
+            "ingest_time": ingest_time,
             "payload_version": "2.0.0",
             "source": "open_meteo_multilocation",
             "partition_key": metrics.location,
-            "stream_type": "weather_telemetry",
+            "stream_type": "live_telemetry",
             "data": {
+                "city": metrics.location,
+                "datetime": metrics.timestamp,
                 "location": metrics.location,
                 "location_name": location_data["name"],
                 "latitude": location_data["latitude"],
@@ -338,14 +342,22 @@ class MultiLocationProducer:
             avg_temperature = round(avg_temperature / total_weight, 1)
             avg_humidity = round(avg_humidity / total_weight, 1)
         
+        now = datetime.now(timezone.utc).isoformat()
         return {
             "event_id": event_id,
-            "event_time": datetime.now(timezone.utc).isoformat(),
+            "event_time": now,
+            "ingest_time": now,
             "payload_version": "2.0.0",
             "source": "open_meteo_multilocation",
-            "partition_key": "ID",  # Indonesia country code
-            "stream_type": "national_summary",
+            "partition_key": "national",
+            "stream_type": "live_telemetry",
             "data": {
+                "city": "national",
+                "datetime": now,
+                "temperature_2m": avg_temperature,
+                "relative_humidity_2m": avg_humidity,
+                "precipitation": None,
+                "weather_kind": "national_summary",
                 "country": "Indonesia",
                 "zone": "ID",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -372,12 +384,10 @@ class MultiLocationProducer:
                 
             # Build and publish event
             event = self.build_weather_event(metrics)
-            topic = f"{self.settings.topic_weather}{location_id}"
-            
             try:
                 payload_bytes = json.dumps(event).encode("utf-8")
                 self.producer.produce(
-                    topic=topic,
+                    topic=self.settings.topic_weather,
                     key=location_id.encode("utf-8"),
                     value=payload_bytes,
                     callback=self._delivery_report
@@ -403,15 +413,13 @@ class MultiLocationProducer:
                                 national_factor: float,
                                 renewable_potential: Dict[str, float]):
         """Publish national summary event."""
-        event = self.build_national_summary_event(
-            weather_data, national_factor, renewable_potential
-        )
+        event = self.build_national_summary_event(weather_data, national_factor, renewable_potential)
         
         try:
             payload_bytes = json.dumps(event).encode("utf-8")
             self.producer.produce(
-                topic="national_summary",
-                key="ID".encode("utf-8"),
+                topic=self.settings.topic_weather,
+                key="national".encode("utf-8"),
                 value=payload_bytes,
                 callback=self._delivery_report
             )

@@ -3,9 +3,9 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, features, jobs, metrics, models
-from app import main
-from app.main import app
+from services.trainer.app import config, features, jobs, metrics, models
+from services.trainer.app import main
+from services.trainer.app.main import app
 
 client = TestClient(app)
 

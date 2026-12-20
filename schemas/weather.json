@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WeatherPayload",
+  "type": "object",
+  "required": [
+    "city",
+    "datetime",
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation"
+  ],
+  "properties": {
+    "city": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[-_][a-z0-9]+)*$"
+    },
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "temperature_2m": {
+      "type": ["number", "null"]
+    },
+    "relative_humidity_2m": {
+      "type": ["number", "null"]
+    },
+    "precipitation": {
+      "type": ["number", "null"]
+    }
+  },
+  "additionalProperties": true
+}

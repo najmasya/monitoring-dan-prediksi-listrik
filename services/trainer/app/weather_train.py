@@ -21,22 +21,17 @@ WEATHER_FEATURES = {metric: f"{metric}_lag_24h" for metric in WEATHER_METRICS}
 TEMPERATURE = WEATHER_METRICS[0]
 COVERAGE = f"{TEMPERATURE}_coverage"
 WEATHER_FEATURE = WEATHER_FEATURES[TEMPERATURE]
-LIVE_WEATHER_FEATURES = {
-    WEATHER_FEATURES["temperature_2m"],
-    WEATHER_FEATURES["relative_humidity_2m"],
-}
+LIVE_WEATHER_FEATURES = set(WEATHER_FEATURES.values())
 MIN_COVERAGE = 0.8
 ZONE = "ID"
 LAG = "lag_1h"
 
 
 def candidate_features(columns):
-    candidates = {"baseline": columns}
-    for size in range(1, len(WEATHER_METRICS) + 1):
-        for metrics_used in itertools.combinations(WEATHER_METRICS, size):
-            name = "_".join(metric.removesuffix("_2m") for metric in metrics_used)
-            candidates[name] = columns + [WEATHER_FEATURES[metric] for metric in metrics_used]
-    return candidates
+    return {
+        "baseline": columns,
+        "all_weather": columns + [WEATHER_FEATURES[metric] for metric in WEATHER_METRICS],
+    }
 
 
 def load_weather():

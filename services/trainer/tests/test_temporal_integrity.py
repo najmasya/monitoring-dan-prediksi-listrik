@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import dataset, features
+from services.trainer.app import dataset, features
 
 
 def test_hourly_gap_creates_nan_lags():

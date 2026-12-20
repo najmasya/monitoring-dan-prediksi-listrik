@@ -27,6 +27,7 @@ x-kafka-env: &kafka-env
   KAFKA_TOPIC_DEMAND: ${KAFKA_TOPIC_DEMAND:-demand}
   KAFKA_TOPIC_GENERATION: ${KAFKA_TOPIC_GENERATION:-generation}
   KAFKA_TOPIC_FUEL_GENERATION: ${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}
+  KAFKA_TOPIC_WEATHER: ${KAFKA_TOPIC_WEATHER:-weather}
   KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-dlq}
 
 x-minio-app-env: &minio-app-env
@@ -143,7 +144,7 @@ x-weather: &weather
   <<: *consumer-image
   logging: *logging
   environment:
-    <<: [*storage-env, *weather-cities-env]
+    <<: [*storage-env, *weather-cities-env, *kafka-env]
     TZ: ${TZ:-UTC}
     OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1}
     WEATHER_METRICS_PORT: "9102"
@@ -191,7 +192,7 @@ services:
     entrypoint: [/bin/bash, -ec]
     command:
       - |
-        for topic in "$$KAFKA_TOPIC_DEMAND" "$$KAFKA_TOPIC_GENERATION" "$$KAFKA_TOPIC_FUEL_GENERATION" "$$KAFKA_TOPIC_DLQ"; do
+        for topic in "$$KAFKA_TOPIC_DEMAND" "$$KAFKA_TOPIC_GENERATION" "$$KAFKA_TOPIC_FUEL_GENERATION" "$$KAFKA_TOPIC_WEATHER" "$$KAFKA_TOPIC_DLQ"; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$KAFKA_BOOTSTRAP" \
             --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
         done
@@ -626,7 +627,7 @@ services:
     command: [--interval-seconds, "${WEATHER_POLL_INTERVAL:-60}"]
     expose: ["9102"]
     depends_on:
-      minio-init: { condition: service_completed_successfully }
+      kafka-init: { condition: service_completed_successfully }
 
   prometheus:
     image: prom/prometheus:v3.5.0

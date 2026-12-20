@@ -31,7 +31,7 @@ class SchemaValidator:
         self._load_schemas()
 
     def _load_schemas(self) -> None:
-        schema_names = ["envelope", "demand", "generation", "fuel_generation", "dlq"]
+        schema_names = ["envelope", "demand", "generation", "fuel_generation", "weather", "dlq"]
         for name in schema_names:
             file_path = self.schemas_dir / f"{name}.json"
             if not file_path.exists():
