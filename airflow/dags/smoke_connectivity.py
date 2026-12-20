@@ -1,4 +1,3 @@
-"""DAG uji: memastikan Node B dapat menjangkau semua service lintas laptop."""
 import os
 from datetime import datetime
 
@@ -13,7 +12,6 @@ TARGETS = {
     "minio": os.getenv("MINIO_ENDPOINT", "") + "/minio/health/live",
 }
 
-
 @dag(schedule=None, start_date=datetime(2025, 1, 1), catchup=False, tags=["smoke"])
 def smoke_connectivity():
     @task
@@ -22,12 +20,11 @@ def smoke_connectivity():
         for name, url in TARGETS.items():
             try:
                 requests.get(url, timeout=5).raise_for_status()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 bad[name] = str(exc)
         if bad:
             raise RuntimeError(f"Unreachable: {bad}")
 
     check()
-
 
 smoke_connectivity()

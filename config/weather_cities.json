@@ -1,0 +1,14 @@
+{
+  "jakarta": {"name": "Jakarta", "latitude": -6.2088, "longitude": 106.8456, "weight": 0.28},
+  "surabaya": {"name": "Surabaya", "latitude": -7.2575, "longitude": 112.7521, "weight": 0.16},
+  "semarang": {"name": "Semarang", "latitude": -6.9667, "longitude": 110.4167, "weight": 0.14},
+  "denpasar": {"name": "Denpasar", "latitude": -8.6500, "longitude": 115.2167, "weight": 0.04},
+  "medan": {"name": "Medan", "latitude": 3.5952, "longitude": 98.6722, "weight": 0.11},
+  "palembang": {"name": "Palembang", "latitude": -2.9761, "longitude": 104.7754, "weight": 0.09},
+  "balikpapan": {"name": "Balikpapan", "latitude": -1.2379, "longitude": 116.8529, "weight": 0.05},
+  "pontianak": {"name": "Pontianak", "latitude": -0.0263, "longitude": 109.3425, "weight": 0.03},
+  "makassar": {"name": "Makassar", "latitude": -5.1477, "longitude": 119.4327, "weight": 0.04},
+  "manado": {"name": "Manado", "latitude": 1.4748, "longitude": 124.8421, "weight": 0.02},
+  "ambon": {"name": "Ambon", "latitude": -3.6954, "longitude": 128.1814, "weight": 0.02},
+  "jayapura": {"name": "Jayapura", "latitude": -2.5337, "longitude": 140.7181, "weight": 0.02}
+}

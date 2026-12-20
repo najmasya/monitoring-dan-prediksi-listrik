@@ -1,0 +1,139 @@
+groups:
+  - name: single-node
+    rules:
+      - alert: ScrapeTargetDown
+        expr: up == 0
+        for: 2m
+        labels: {severity: critical, pipeline: platform}
+        annotations:
+          summary: "Target Prometheus tidak dapat di-scrape"
+          description: "{{ $labels.job }} / {{ $labels.instance }} down selama lebih dari 2 menit."
+      - alert: ServiceProbeFailed
+        expr: probe_success == 0
+        for: 2m
+        labels: {severity: critical, pipeline: platform}
+        annotations:
+          summary: "Pemeriksaan HTTP layanan gagal"
+          description: "Probe {{ $labels.instance }} gagal selama lebih dari 2 menit."
+      - alert: PostgresUnavailable
+        expr: pg_up == 0
+        for: 2m
+        labels: {severity: critical, pipeline: database}
+        annotations:
+          summary: "PostgreSQL tidak tersedia"
+          description: "Exporter {{ $labels.instance }} tidak dapat mengakses database."
+      - alert: PostgresExporterScrapeError
+        expr: pg_exporter_last_scrape_error == 1
+        for: 2m
+        labels: {severity: warning, pipeline: database}
+        annotations:
+          summary: "Query PostgreSQL exporter gagal"
+          description: "Periksa query custom dan schema database pada {{ $labels.instance }}."
+      - alert: StreamWorkerHeartbeatStale
+        expr: time() - stream_worker_heartbeat_timestamp_seconds > 180
+        for: 2m
+        labels: {severity: critical, pipeline: streaming}
+        annotations:
+          summary: "Heartbeat worker stream terlambat"
+          description: "Worker {{ $labels.instance }} tidak memperbarui heartbeat."
+      - alert: KafkaDemandConsumerLag
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{topic="demand"} >= 0) > 10
+        for: 5m
+        labels: {severity: warning, pipeline: streaming}
+        annotations:
+          summary: "Kafka consumer lag tinggi"
+          description: "Consumer {{ $labels.consumergroup }} tertinggal pada topik {{ $labels.topic }}."
+      - alert: LiveDemandStale
+        expr: (time() - pipeline_live_demand_latest_timestamp_seconds > 10800) and (pipeline_live_demand_latest_timestamp_seconds > 0)
+        for: 5m
+        labels: {severity: warning, pipeline: streaming}
+        annotations:
+          summary: "Observasi demand live terlambat"
+          description: "Demand live terakhir lebih tua dari 3 jam."
+      - alert: StreamPredictionStale
+        expr: (time() - pipeline_stream_prediction_latest_timestamp_seconds > 7200) and (pipeline_live_demand_latest_timestamp_seconds > 0)
+        for: 5m
+        labels: {severity: warning, pipeline: inference}
+        annotations:
+          summary: "Prediksi stream terlambat"
+          description: "Prediksi stream terakhir lebih tua dari 2 jam."
+      - alert: PredictionFallbackRatioHigh
+        expr: ((sum(pipeline_stream_prediction_window_rows{status=~"fallback|error"}) / sum(pipeline_stream_prediction_window_rows)) > 0.20) and (sum(pipeline_stream_prediction_window_rows) >= 20)
+        for: 10m
+        labels: {severity: warning, pipeline: inference}
+        annotations:
+          summary: "Rasio fallback prediksi tinggi"
+          description: "Lebih dari 20% prediksi dalam 15 menit terakhir fallback atau error."
+      - alert: TrainerJobFailed
+        expr: increase(pipeline_job_runs_total{status="failure"}[15m]) > 0
+        labels: {severity: critical, pipeline: training}
+        annotations:
+          summary: "Job trainer gagal"
+          description: "Job {{ $labels.operation }} mencatat kegagalan dalam 15 menit terakhir."
+      - alert: WeatherPollingFailures
+        expr: increase(weather_poll_total{status="failure"}[15m]) >= 3
+        labels: {severity: warning, pipeline: weather}
+        annotations:
+          summary: "Polling cuaca berulang kali gagal"
+          description: "Kota {{ $labels.city }} gagal dipoll setidaknya 3 kali dalam 15 menit."
+      - alert: WeatherCityStale
+        expr: (time() - weather_last_success_timestamp_seconds > 1800) and (weather_last_success_timestamp_seconds > 0)
+        for: 5m
+        labels: {severity: critical, pipeline: weather}
+        annotations:
+          summary: "Data cuaca kota terlambat"
+          description: "Cuaca {{ $labels.city }} tidak berhasil ditulis selama lebih dari 30 menit."
+      - alert: DailyForecastMissing
+        expr: absent(pipeline_periodic_forecast_generated_timestamp_seconds{horizon="daily"})
+        for: 5m
+        labels: {severity: critical, pipeline: periodic_forecast, horizon: daily}
+        annotations:
+          summary: "Forecast harian belum tersedia"
+          description: "Tidak ada forecast harian yang dipublikasikan ke PostgreSQL."
+      - alert: WeeklyForecastMissing
+        expr: absent(pipeline_periodic_forecast_generated_timestamp_seconds{horizon="weekly"})
+        for: 5m
+        labels: {severity: critical, pipeline: periodic_forecast, horizon: weekly}
+        annotations:
+          summary: "Forecast mingguan belum tersedia"
+          description: "Tidak ada forecast mingguan yang dipublikasikan ke PostgreSQL."
+      - alert: DailyForecastGenerationStale
+        expr: time() - pipeline_periodic_forecast_generated_timestamp_seconds{horizon="daily"} > 129600
+        for: 10m
+        labels: {severity: critical, pipeline: periodic_forecast}
+        annotations:
+          summary: "Forecast harian tidak diperbarui"
+          description: "Artefak daily terakhir dibuat lebih dari 36 jam lalu."
+      - alert: WeeklyForecastGenerationStale
+        expr: time() - pipeline_periodic_forecast_generated_timestamp_seconds{horizon="weekly"} > 864000
+        for: 10m
+        labels: {severity: critical, pipeline: periodic_forecast}
+        annotations:
+          summary: "Forecast mingguan tidak diperbarui"
+          description: "Artefak weekly terakhir dibuat lebih dari 10 hari lalu."
+      - alert: PeriodicForecastTargetStale
+        expr: (time() - pipeline_periodic_forecast_period_start_timestamp_seconds{horizon="daily"} > 172800) or (time() - pipeline_periodic_forecast_period_start_timestamp_seconds{horizon="weekly"} > 864000)
+        for: 10m
+        labels: {severity: critical, pipeline: periodic_forecast}
+        annotations:
+          summary: "Target forecast periodik terlalu lama"
+          description: "Forecast {{ $labels.horizon }} masih mengacu pada data historis yang terlambat."
+      - alert: PeriodicForecastConsistencyViolation
+        expr: pipeline_periodic_forecast_peak_violations > 0 or pipeline_periodic_forecast_energy_violations > 0
+        labels: {severity: critical, pipeline: periodic_forecast}
+        annotations:
+          summary: "Konsistensi forecast periodik gagal"
+          description: "Ditemukan peak < average atau total energi tidak konsisten pada horizon {{ $labels.horizon }}."
+      - alert: ClosedWIBPeriodIncomplete
+        expr: pipeline_period_completeness_observed_hours < pipeline_period_completeness_expected_hours
+        for: 15m
+        labels: {severity: critical, pipeline: data_quality}
+        annotations:
+          summary: "Periode WIB terakhir tidak lengkap"
+          description: "Horizon {{ $labels.horizon }} hanya memiliki {{ $value }} observasi per jam."
+      - alert: TelegramNotificationFailed
+        expr: increase(alertmanager_notifications_failed_total{integration="telegram"}[5m]) > 0
+        labels: {severity: critical, pipeline: alerting}
+        annotations:
+          summary: "Pengiriman Telegram gagal"
+          description: "Alertmanager gagal mengirim notifikasi Telegram dalam 5 menit terakhir."

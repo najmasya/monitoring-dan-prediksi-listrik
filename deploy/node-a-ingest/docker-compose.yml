@@ -1,16 +1,16 @@
-# Laptop 1 - STREAM LANE + BATCH INGEST
-# Jalankan: make up NODE=a
 name: energy-intel-node-a
 
 x-logging: &logging
   driver: json-file
-  options: { max-size: "10m", max-file: "3" }
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 x-minio-env: &minio-env
-  MINIO_ENDPOINT: http://${NODE_B_TS_IP:?isi NODE_B_TS_IP}:9000
-  MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
-  MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}
-  LAKE_BUCKET: ${LAKE_BUCKET}
+  MINIO_ENDPOINT: "http://${NODE_B_TS_IP:?isi NODE_B_TS_IP}:9000"
+  MINIO_ACCESS_KEY: "${MINIO_APP_ACCESS_KEY}"
+  MINIO_SECRET_KEY: "${MINIO_APP_SECRET_KEY}"
+  LAKE_BUCKET: "${LAKE_BUCKET}"
 
 networks:
   net:
@@ -26,23 +26,28 @@ services:
     logging: *logging
     networks: [net]
     environment:
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_LOG_DIRS: /var/lib/kafka/data
-      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,EXTERNAL://${NODE_A_TS_IP:-127.0.0.1}:29092"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_LOG_RETENTION_HOURS: "168"
+    ports:
+      - "${NODE_A_TS_IP:-127.0.0.1}:29092:29092"
+      - "${NODE_A_TS_IP:-127.0.0.1}:9092:9092"
     volumes:
       - kafka_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1
       interval: 15s
       timeout: 10s
       retries: 10
@@ -53,57 +58,55 @@ services:
     restart: "no"
     networks: [net]
     depends_on:
-      kafka: { condition: service_healthy }
+      kafka:
+        condition: service_healthy
     environment:
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
         set -e
         T=/opt/kafka/bin/kafka-topics.sh
-        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_RAW} --partitions 3 --replication-factor 1
-        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic $${KAFKA_TOPIC_DLQ} --partitions 1 --replication-factor 1
+        for topic in "$${KAFKA_TOPIC_DEMAND}" "$${KAFKA_TOPIC_GENERATION}" "$${KAFKA_TOPIC_FUEL_GENERATION}" "$${KAFKA_TOPIC_WEATHER}"; do
+          "$$T" --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+        "$$T" --bootstrap-server kafka:9092 --create --if-not-exists \
+          --topic "$${KAFKA_TOPIC_DLQ}" --partitions 1 --replication-factor 1
 
   producer:
-    build: { context: ../../services/producer }
+    build:
+      context: ../../services/producer
     image: energy-intel/producer:${IMAGE_TAG:-dev}
     restart: unless-stopped
     logging: *logging
     networks: [net]
     depends_on:
-      kafka-init: { condition: service_completed_successfully }
+      kafka-init:
+        condition: service_completed_successfully
     environment:
-      TZ: ${TZ}
-      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      EIA_API_KEY: ${EIA_API_KEY}
-      EIA_BASE_URL: ${EIA_BASE_URL}
-      EIA_POLL_INTERVAL_SECONDS: ${EIA_POLL_INTERVAL_SECONDS}
-    healthcheck:   # heartbeat: worker menyentuh /tmp/healthy tiap loop
-      test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-  consumer:
-    build: { context: ../../services/consumer }
-    image: energy-intel/consumer:${IMAGE_TAG:-dev}
-    restart: unless-stopped
-    logging: *logging
-    networks: [net]
-    depends_on:
-      kafka-init: { condition: service_completed_successfully }
-    environment:
-      <<: *minio-env
-      TZ: ${TZ}
-      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP}
-      KAFKA_TOPIC_RAW: ${KAFKA_TOPIC_RAW}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ}
-      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP}
-      ALLOWED_LATENESS_MINUTES: ${ALLOWED_LATENESS_MINUTES}
-      INFERENCE_URL: http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000
+      TZ: "${TZ}"
+      KAFKA_BOOTSTRAP: "${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
+      ELECTRICITY_MAPS_API_KEY: "${ELECTRICITY_MAPS_API_KEY}"
+      ELECTRICITY_MAPS_BASE_URL: "${ELECTRICITY_MAPS_BASE_URL}"
+      ELECTRICITY_MAPS_ZONE: "${ELECTRICITY_MAPS_ZONE:-ID}"
+      # Open Meteo Configuration
+      OPENMETEO_LATITUDE: "${OPENMETEO_LATITUDE:--6.2088}"
+      OPENMETEO_LONGITUDE: "${OPENMETEO_LONGITUDE:-106.8456}"
+      OPENMETEO_TIMEZONE: "${OPENMETEO_TIMEZONE:-Asia/Jakarta}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
+    volumes:
+      - ../../data:/srv/data:ro
+      - ../../schemas:/srv/schemas:ro
     healthcheck:
       test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
       interval: 30s
@@ -111,8 +114,41 @@ services:
       retries: 3
       start_period: 20s
 
-  batch-ingest:        # dipanggil Airflow (Node B) via HTTP
-    build: { context: ../../services/batch_ingest }
+  consumer:
+    build:
+      context: ../../services/consumer
+    image: energy-intel/consumer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *minio-env
+      TZ: "${TZ}"
+      KAFKA_BOOTSTRAP: "${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      KAFKA_TOPIC_DLQ: "${KAFKA_TOPIC_DLQ:-dlq}"
+      KAFKA_CONSUMER_GROUP: "${KAFKA_CONSUMER_GROUP}"
+      ALLOWED_LATENESS_MINUTES: "${ALLOWED_LATENESS_MINUTES}"
+      INFERENCE_URL: "http://${NODE_D_TS_IP:?isi NODE_D_TS_IP}:8000"
+    volumes:
+      - ../../data:/srv/data
+      - ../../schemas:/srv/schemas:ro
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/healthy -mmin -3 | grep -q ."]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  batch-ingest:
+    build:
+      context: ../../services/batch_ingest
     image: energy-intel/batch-ingest:${IMAGE_TAG:-dev}
     restart: unless-stopped
     logging: *logging
@@ -121,14 +157,61 @@ services:
       - "${NODE_A_TS_IP:-127.0.0.1}:8081:8081"
     environment:
       <<: *minio-env
-      TZ: ${TZ}
+      TZ: "${TZ}"
       PORT: "8081"
-      JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
-      EIA_API_KEY: ${EIA_API_KEY}
-      EIA_BASE_URL: ${EIA_BASE_URL}
+      JOB_RUNNER_TOKEN: "${JOB_RUNNER_TOKEN}"
+      ELECTRICITY_MAPS_API_KEY: "${ELECTRICITY_MAPS_API_KEY}"
+      ELECTRICITY_MAPS_BASE_URL: "${ELECTRICITY_MAPS_BASE_URL}"
+      ELECTRICITY_MAPS_ZONE: "${ELECTRICITY_MAPS_ZONE:-ID}"
+      INGESTION_MODE: "${INGESTION_MODE:-replay}"
+    volumes:
+      - ../../data:/srv/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen(\"http://localhost:8081/health\",timeout=3)"]
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8081/health', timeout=3).close()"
       interval: 20s
       timeout: 5s
       retries: 5
       start_period: 10s
+
+
+  multilocation-producer:
+    build:
+      context: ../../services/producer
+      dockerfile: Dockerfile.multilocation
+    image: energy-intel/multilocation-producer:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    logging: *logging
+    networks: [net]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: "${TZ}"
+      KAFKA_BOOTSTRAP: "${KAFKA_BOOTSTRAP_CONTAINER:-kafka:9092}"
+      KAFKA_TOPIC_DEMAND: "${KAFKA_TOPIC_DEMAND:-demand}"
+      KAFKA_TOPIC_GENERATION: "${KAFKA_TOPIC_GENERATION:-generation}"
+      KAFKA_TOPIC_FUEL_GENERATION: "${KAFKA_TOPIC_FUEL_GENERATION:-fuel_generation}"
+      KAFKA_TOPIC_WEATHER: "${KAFKA_TOPIC_WEATHER:-weather}"
+      WEATHER_POLL_INTERVAL: "${WEATHER_POLL_INTERVAL:-60.0}"
+      OPEN_METEO_BASE_URL: "${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1}"
+      # Multi-location configuration
+      OPEN_METEO_MULTILOCATION_ENABLED: "${OPEN_METEO_MULTILOCATION_ENABLED:-true}"
+      WEATHER_LOCATION_JAKARTA_LAT: "${WEATHER_LOCATION_JAKARTA_LAT:--6.2088}"
+      WEATHER_LOCATION_JAKARTA_LON: "${WEATHER_LOCATION_JAKARTA_LON:-106.8456}"
+      WEATHER_LOCATION_SURABAYA_LAT: "${WEATHER_LOCATION_SURABAYA_LAT:--7.2575}"
+      WEATHER_LOCATION_SURABAYA_LON: "${WEATHER_LOCATION_SURABAYA_LON:-112.7521}"
+      WEATHER_LOCATION_MEDAN_LAT: "${WEATHER_LOCATION_MEDAN_LAT:-3.5952}"
+      WEATHER_LOCATION_MEDAN_LON: "${WEATHER_LOCATION_MEDAN_LON:-98.6722}"
+      WEATHER_LOCATION_MAKASSAR_LAT: "${WEATHER_LOCATION_MAKASSAR_LAT:--5.1477}"
+      WEATHER_LOCATION_MAKASSAR_LON: "${WEATHER_LOCATION_MAKASSAR_LON:-119.4327}"
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q 'multilocation_runner' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    command: ["python", "-m", "app.multilocation_runner", "--verbose"]

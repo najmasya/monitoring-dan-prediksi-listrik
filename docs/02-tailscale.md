@@ -1,4 +1,6 @@
-# Setup Tailscale
+# Setup Tailscale (Opsional — Hanya untuk Mode Multi-Node 4 Laptop)
+
+> **Catatan:** Implementasi aktif saat ini menggunakan **Single-Node** (`deploy/single-node/docker-compose.yml`) pada `127.0.0.1` sehingga **tidak memerlukan Tailscale**. Panduan di bawah ini hanya digunakan jika stack dipecah ke 4 laptop terpisah (`deploy/node-*`).
 
 1. Satu tailnet untuk 4 laptop. Install Tailscale di **host** (bukan di container):
    `tailscale up --advertise-tags=tag:node-a` (b/c/d untuk laptop lain).

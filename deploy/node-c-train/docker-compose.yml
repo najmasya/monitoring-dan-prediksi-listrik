@@ -49,6 +49,7 @@ services:
       --backend-store-uri postgresql://${MLFLOW_DB_USER}:${MLFLOW_DB_PASSWORD}@postgres-mlflow:5432/${MLFLOW_DB_NAME}
       --serve-artifacts
       --artifacts-destination s3://${MLFLOW_BUCKET}/
+      --gunicorn-opts "--timeout 600 --graceful-timeout 600"
     ports:
       - "${NODE_C_TS_IP:-127.0.0.1}:5000:5000"
     healthcheck:
@@ -72,11 +73,39 @@ services:
       TZ: ${TZ}
       PORT: "8082"
       JOB_RUNNER_TOKEN: ${JOB_RUNNER_TOKEN}
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_MODEL_NAME: ${MLFLOW_MODEL_NAME}
       MLFLOW_MODEL_ALIAS: ${MLFLOW_MODEL_ALIAS}
+      DAILY_AVG_MODEL_NAME: ${DAILY_AVG_MODEL_NAME:-demand_daily_avg_forecaster}
+      DAILY_AVG_MODEL_ALIAS: ${DAILY_AVG_MODEL_ALIAS:-champion_daily_avg}
+      DAILY_PEAK_MODEL_NAME: ${DAILY_PEAK_MODEL_NAME:-demand_daily_peak_forecaster}
+      DAILY_PEAK_MODEL_ALIAS: ${DAILY_PEAK_MODEL_ALIAS:-champion_daily_peak}
+      WEEKLY_AVG_MODEL_NAME: ${WEEKLY_AVG_MODEL_NAME:-demand_weekly_avg_forecaster}
+      WEEKLY_AVG_MODEL_ALIAS: ${WEEKLY_AVG_MODEL_ALIAS:-champion_weekly_avg}
+      WEEKLY_PEAK_MODEL_NAME: ${WEEKLY_PEAK_MODEL_NAME:-demand_weekly_peak_forecaster}
+      WEEKLY_PEAK_MODEL_ALIAS: ${WEEKLY_PEAK_MODEL_ALIAS:-champion_weekly_peak}
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "600"
       TRAIN_SPLIT: ${TRAIN_SPLIT}
       TRAIN_SEED: ${TRAIN_SEED}
+      TREE_ESTIMATORS: ${TREE_ESTIMATORS:-200}
+      RF_MAX_DEPTH: ${RF_MAX_DEPTH:-12}
+      RF_MIN_SAMPLES_LEAF: ${RF_MIN_SAMPLES_LEAF:-10}
+      GB_N_ESTIMATORS: ${GB_N_ESTIMATORS:-200}
+      GB_LEARNING_RATE: ${GB_LEARNING_RATE:-0.05}
+      GB_MAX_DEPTH: ${GB_MAX_DEPTH:-3}
+      GB_WEEKLY_MAX_DEPTH: ${GB_WEEKLY_MAX_DEPTH:-2}
+      WEEKLY_CV_FOLDS: ${WEEKLY_CV_FOLDS:-4}
+      WEEKLY_CV_VALID_WEEKS: ${WEEKLY_CV_VALID_WEEKS:-16}
+      WEEKLY_CV_MIN_TRAIN_WEEKS: ${WEEKLY_CV_MIN_TRAIN_WEEKS:-52}
+      PROMOTION_AUTO: ${PROMOTION_AUTO:-true}
+      PROMOTION_MIN_IMPROVEMENT: ${PROMOTION_MIN_IMPROVEMENT:-0.01}
+      PROMOTION_MAX_MODEL_BYTES: ${PROMOTION_MAX_MODEL_BYTES:-50000000}
+      BATCH_EVAL_HOURS: ${BATCH_EVAL_HOURS:-720}
+      HOURLY_FORECAST_KEY: ${HOURLY_FORECAST_KEY:-gold/marts/demand_forecast_hourly.parquet}
+      DAILY_FORECAST_KEY: ${DAILY_FORECAST_KEY:-gold/marts/demand_forecast_daily.parquet}
+      WEEKLY_FORECAST_KEY: ${WEEKLY_FORECAST_KEY:-gold/marts/demand_forecast_weekly.parquet}
+      BENCHMARK_TREES: ${BENCHMARK_TREES:-200}
       MINIO_ENDPOINT: http://${NODE_B_TS_IP}:9000
       MINIO_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY}
       MINIO_SECRET_KEY: ${MINIO_APP_SECRET_KEY}

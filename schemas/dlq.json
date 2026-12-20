@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DlqPayload",
+  "description": "Payload schema for Dead Letter Queue (dlq) storing records that failed parsing, validation, or delivery",
+  "type": "object",
+  "required": [
+    "original_record",
+    "error",
+    "failed_stage",
+    "ingest_time",
+    "source"
+  ],
+  "properties": {
+    "original_record": {
+      "description": "Original raw record content that caused the failure"
+    },
+    "error": {
+      "type": "string",
+      "description": "Error message or validation failure detail",
+      "minLength": 1
+    },
+    "failed_stage": {
+      "type": "string",
+      "description": "Pipeline stage where the failure occurred (e.g. parse, transform, validation, publish)"
+    },
+    "event_time": {
+      "type": ["string", "null"],
+      "description": "Observation timestamp if successfully extracted, or null"
+    },
+    "ingest_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the failure was intercepted and routed to DLQ in ISO 8601 UTC"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source origin of the event"
+    },
+    "target_topic": {
+      "type": ["string", "null"],
+      "description": "Topic to which the message was originally directed"
+    }
+  },
+  "additionalProperties": false
+}

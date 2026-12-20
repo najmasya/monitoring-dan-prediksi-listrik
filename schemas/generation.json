@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GenerationPayload",
+  "description": "Payload schema for the generation topic representing electricity generation summary",
+  "type": "object",
+  "required": [
+    "datetime",
+    "zone",
+    "total_generation_mw",
+    "is_partial",
+    "available_sources",
+    "unavailable_sources",
+    "calculation_method"
+  ],
+  "properties": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Observation datetime in ISO 8601 UTC"
+    },
+    "zone": {
+      "type": "string",
+      "description": "Geographical electricity zone code (e.g. ID)",
+      "minLength": 1
+    },
+    "total_generation_mw": {
+      "type": ["number", "null"],
+      "description": "Total electricity generation in Megawatts (MW). May be null if unavailable."
+    },
+    "is_partial": {
+      "type": "boolean",
+      "description": "Flag indicating whether the total is computed from a partial subset of energy sources"
+    },
+    "available_sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "List of energy fuel sources reporting valid non-null generation numbers"
+    },
+    "unavailable_sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "List of known energy fuel sources that were reported as null or unobserved"
+    },
+    "calculation_method": {
+      "type": "string",
+      "description": "Explicit methodology documenting how total_generation_mw was derived"
+    },
+    "unit": {
+      "type": "string",
+      "description": "Unit of measurement (MW)",
+      "default": "MW"
+    }
+  },
+  "additionalProperties": false
+}

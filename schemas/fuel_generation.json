@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FuelGenerationPayload",
+  "description": "Payload schema for fuel_generation topic detailing generation breakdown by fuel source, plus storage and flows",
+  "type": "object",
+  "required": [
+    "datetime",
+    "zone",
+    "production",
+    "storage",
+    "flows"
+  ],
+  "properties": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Observation datetime in ISO 8601 UTC"
+    },
+    "zone": {
+      "type": "string",
+      "description": "Geographical electricity zone code (e.g. ID)",
+      "minLength": 1
+    },
+    "unit": {
+      "type": "string",
+      "description": "Unit of measurement (MW)",
+      "default": "MW"
+    },
+    "production": {
+      "type": "object",
+      "description": "Power production per fuel source in MW. Null values must be preserved as null (never auto-zeroed).",
+      "required": [
+        "coal",
+        "gas",
+        "solar",
+        "hydro",
+        "geothermal",
+        "biomass",
+        "wind",
+        "oil",
+        "nuclear",
+        "unknown"
+      ],
+      "properties": {
+        "coal": { "type": ["number", "null"] },
+        "gas": { "type": ["number", "null"] },
+        "solar": { "type": ["number", "null"] },
+        "hydro": { "type": ["number", "null"] },
+        "geothermal": { "type": ["number", "null"] },
+        "biomass": { "type": ["number", "null"] },
+        "wind": { "type": ["number", "null"] },
+        "oil": { "type": ["number", "null"] },
+        "nuclear": { "type": ["number", "null"] },
+        "unknown": { "type": ["number", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "description": "Storage charging/discharging in MW. Kept separate from generation.",
+      "properties": {
+        "hydro_storage": { "type": ["number", "null"] },
+        "battery_storage": { "type": ["number", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "flows": {
+      "type": "object",
+      "description": "Cross-border interchange / grid import-export flows in MW. Kept separate from generation.",
+      "properties": {
+        "net_flow": { "type": ["number", "null"] }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

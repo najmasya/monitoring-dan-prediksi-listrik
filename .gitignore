@@ -19,10 +19,14 @@ venv/
 .ipynb_checkpoints/
 
 # ---- Data & artefak lokal (data hidup di volume Docker / MinIO) ----
-data/
+data/raw/*
+!data/raw/.gitkeep
+!data/sample_electricity_maps.csv
+!data/batch_raw.json
+!data/README.md
 *.parquet
-*.csv
-!tests/fixtures/*.csv
+*.dump
+backups/
 mlruns/
 mlartifacts/
 *.joblib
