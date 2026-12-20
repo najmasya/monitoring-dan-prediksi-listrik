@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 import pytest
 
 from services.consumer.app.config import Settings
@@ -86,6 +86,7 @@ def consumer_test_env(tmp_path: Path):
         topic_demand="demand",
         topic_generation="generation",
         topic_fuel_generation="fuel_generation",
+        topic_weather="weather",
         topic_dlq="dlq",
         consumer_group="test-group",
         local_raw_dir=str(storage_dir),
@@ -150,6 +151,76 @@ def test_consumer_processes_valid_demand_event(consumer_test_env: dict[str, Any]
     assert saved_path.exists()
     saved_json = json.loads(saved_path.read_text(encoding="utf-8"))
     assert saved_json["event_id"] == valid_event["event_id"]
+
+
+def test_consumer_persists_weather_event_in_canonical_bronze_layout(consumer_test_env):
+    env = consumer_test_env
+    env["storage"]._s3_client = Mock()
+    kafka = MockKafkaConsumer()
+    consumer = StreamConsumer(
+        env["settings"], kafka, MockDLQProducer(), validator=env["validator"],
+        storage=env["storage"], http_session=env["session"],
+    )
+    event = {
+        "event_id": "weather:medan:2026-02-09T17-15-00Z",
+        "event_time": "2026-02-09T17:15:00Z",
+        "ingest_time": "2026-02-09T17:15:01Z",
+        "payload_version": "1.0.0",
+        "source": "open_meteo",
+        "partition_key": "medan",
+        "stream_type": "live_telemetry",
+        "data": {
+            "city": "medan",
+            "datetime": "2026-02-09T17:15:00Z",
+            "temperature_2m": 27.0,
+            "relative_humidity_2m": 80.0,
+            "precipitation": None,
+        },
+    }
+
+    result = consumer.process_message(MockKafkaMessage("weather", json.dumps(event).encode(), b"medan"))
+
+    assert result["status"] == "ok"
+    assert result["forwarded_to_inference"] is False
+    assert result["storage"]["s3_key"] == (
+        "bronze/stream/weather/city=medan/date=2026-02-09/"
+        "weather_medan_2026-02-09T17-15-00Z.json"
+    )
+    put = env["storage"]._s3_client.put_object.call_args.kwargs
+    assert json.loads(put["Body"]) == event["data"]
+    env["session"].post.assert_not_called()
+    assert kafka.committed_messages
+
+
+def test_consumer_rejects_inconsistent_weather_partition(consumer_test_env):
+    env = consumer_test_env
+    dlq = MockDLQProducer()
+    consumer = StreamConsumer(
+        env["settings"], MockKafkaConsumer(), dlq, validator=env["validator"],
+        storage=env["storage"], http_session=env["session"],
+    )
+    event = {
+        "event_id": "weather:medan:2026-02-09T17-15-00Z",
+        "event_time": "2026-02-09T17:15:00Z",
+        "ingest_time": "2026-02-09T17:15:01Z",
+        "payload_version": "1.0.0",
+        "source": "open_meteo",
+        "partition_key": "jakarta",
+        "stream_type": "live_telemetry",
+        "data": {
+            "city": "medan",
+            "datetime": "2026-02-09T17:15:00Z",
+            "temperature_2m": 27.0,
+            "relative_humidity_2m": 80.0,
+            "precipitation": None,
+        },
+    }
+
+    result = consumer.process_message(MockKafkaMessage("weather", json.dumps(event).encode(), b"jakarta"))
+
+    assert result["reason"] == "schema_validation_error"
+    assert not list(env["storage_dir"].rglob("*.json"))
+    assert len(dlq.dlq_messages) == 1
 
 
 def test_consumer_routes_corrupt_json_to_dlq(consumer_test_env: dict[str, Any]):

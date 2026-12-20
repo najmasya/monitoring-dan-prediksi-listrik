@@ -73,6 +73,7 @@ class StreamConsumer:
                 self.settings.topic_demand,
                 self.settings.topic_generation,
                 self.settings.topic_fuel_generation,
+                self.settings.topic_weather,
             ]
             logger.info("Subscribing ke topic streaming: %s", topics)
             self.consumer.subscribe(topics)
@@ -234,7 +235,9 @@ class StreamConsumer:
             return {"status": "dlq", "reason": "corrupt_json", "error": str(exc)}
 
         is_demand = topic == self.settings.topic_demand
-        valid, err_msg = self.validator.validate_event("demand" if is_demand else topic, event)
+        is_weather = topic == self.settings.topic_weather
+        schema_topic = "demand" if is_demand else "weather" if is_weather else topic
+        valid, err_msg = self.validator.validate_event(schema_topic, event)
         if not valid:
             zone = event.get("partition_key") or event.get("data", {}).get("zone", "UNKNOWN")
             event_time = event.get("event_time") or event.get("data", {}).get("datetime")

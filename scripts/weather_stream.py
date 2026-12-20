@@ -1,26 +1,28 @@
-"""Poll Open-Meteo current conditions and persist city events to MinIO Bronze.
+"""Poll Open-Meteo current conditions and publish city events to Kafka.
 
 Run once: python scripts/weather_stream.py --once
 Run continuously: python scripts/weather_stream.py --interval-seconds 900
-Uses MINIO_ENDPOINT, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, and LAKE_BUCKET.
+Uses KAFKA_BOOTSTRAP_SERVERS (or KAFKA_BOOTSTRAP) and KAFKA_TOPIC_WEATHER.
 Set WEATHER_CITIES_FILE to use a mounted catalog instead of the repo copy.
 """
 
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import logging
 import os
 import time
 
 import requests
+from confluent_kafka import Producer
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 if __package__:
-    from .weather_backfill import METRICS, fetch_weather, load_cities, metric_value, minio, source_time
+    from .weather_backfill import METRICS, fetch_weather, load_cities, metric_value, source_time
 else:
-    from weather_backfill import METRICS, fetch_weather, load_cities, metric_value, minio, source_time
+    from weather_backfill import METRICS, fetch_weather, load_cities, metric_value, source_time
 
 LOG = logging.getLogger(__name__)
 
@@ -34,32 +36,55 @@ WEATHER_LAST_SUCCESS_TIMESTAMP_SECONDS = Gauge(
     "weather_last_success_timestamp_seconds", "Unix timestamp of the last successful weather write", ("city",)
 )
 WEATHER_WRITE_FAILURES_TOTAL = Counter(
-    "weather_write_failures_total", "Failed weather writes to object storage", ("city",)
+    "weather_write_failures_total", "Failed weather publishes to Kafka", ("city",)
 )
 
 
-def poll_once(session, s3, bucket, cities, url, timeout):
+def build_event(city, current):
+    slug = city["slug"]
+    stamp = source_time(current["time"])
+    event_time = stamp.isoformat().replace("+00:00", "Z")
+    return {
+        "event_id": f"weather:{slug}:{event_time.replace(':', '-')}",
+        "event_time": event_time,
+        "ingest_time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "payload_version": "1.0.0",
+        "source": "open_meteo",
+        "partition_key": slug,
+        "stream_type": "live_telemetry",
+        "data": {
+            "city": slug,
+            "datetime": event_time,
+            **{metric: metric_value(current.get(metric)) for metric in METRICS},
+        },
+    }
+
+
+def poll_once(session, producer, topic, cities, url, timeout):
     ok = True
     for city in cities:
         slug = city["slug"]
         started = time.perf_counter()
         try:
             current = fetch_weather(session, url, city, timeout=timeout, current=",".join(METRICS))["current"]
-            stamp = source_time(current["time"])
-            event_time = stamp.isoformat().replace("+00:00", "Z")
-            event_id = event_time.replace("-", "").replace(":", "")
-            key = f"bronze/stream/weather/city={slug}/date={stamp:%Y-%m-%d}/{event_id}.json"
-            event = {"city": slug, "datetime": event_time,
-                     **{metric: metric_value(current.get(metric)) for metric in METRICS}}
+            event = build_event(city, current)
             body = json.dumps(event, allow_nan=False).encode("utf-8")
+            delivery_errors = []
+
+            def delivered(error, _message):
+                delivery_errors.append(error)
+
             try:
-                s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
+                producer.produce(topic=topic, key=slug.encode("utf-8"), value=body, callback=delivered)
+                pending = producer.flush(timeout=timeout)
+                if pending or delivery_errors != [None]:
+                    raise RuntimeError(f"Kafka delivery was not confirmed: {delivery_errors}")
             except Exception:
                 WEATHER_WRITE_FAILURES_TOTAL.labels(city=slug).inc()
                 raise
             WEATHER_POLL_TOTAL.labels(city=slug, status="success").inc()
             WEATHER_LAST_SUCCESS_TIMESTAMP_SECONDS.labels(city=slug).set_to_current_time()
-            LOG.info("Wrote s3://%s/%s", bucket, key)
+            LOG.info("Published %s to Kafka topic %s", event["event_id"], topic)
         except Exception:
             WEATHER_POLL_TOTAL.labels(city=slug, status="failure").inc()
             LOG.exception("Weather poll failed for %s", slug)
@@ -105,11 +130,18 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     start_metrics_server(args.metrics_port)
     url = os.getenv("OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1").rstrip("/") + "/forecast"
-    s3, bucket = minio()
+    bootstrap_servers = os.getenv("KAFKA_BOOTSTRAP_SERVERS") or os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")
+    topic = os.getenv("KAFKA_TOPIC_WEATHER", "weather")
+    producer = Producer({
+        "bootstrap.servers": bootstrap_servers,
+        "acks": "all",
+        "enable.idempotence": True,
+        "client.id": "open-meteo-weather-stream",
+    })
     try:
         with requests.Session() as session:
             while True:
-                ok = poll_once(session, s3, bucket, cities, url, args.timeout_seconds)
+                ok = poll_once(session, producer, topic, cities, url, args.timeout_seconds)
                 if args.once:
                     return 0 if ok else 1
                 time.sleep(args.interval_seconds)

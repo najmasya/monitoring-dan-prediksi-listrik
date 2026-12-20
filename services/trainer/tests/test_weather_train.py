@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app import weather_train as wt
+from services.trainer.app import weather_train as wt
 
 
 def test_exact_id_weather_lag_across_month_boundary():
@@ -61,13 +61,11 @@ def test_weather_loader_reads_only_monthly_gold_partitions(monkeypatch):
     assert len(result) == 2
 
 
-@pytest.mark.parametrize(("argv", "winning_features", "registered"), [
-    ([], (wt.WEATHER_FEATURE,), False),
-    (["--promote"], (wt.WEATHER_FEATURE,), True),
-    (["--promote"], (wt.WEATHER_FEATURE, wt.WEATHER_FEATURES["relative_humidity_2m"]), True),
-    (["--promote"], (wt.WEATHER_FEATURES["precipitation"],), False),
+@pytest.mark.parametrize(("argv", "registered"), [
+    ([], False),
+    (["--promote"], True),
 ])
-def test_cli_runs_full_ablation_and_guards_registration(monkeypatch, capsys, argv, winning_features, registered):
+def test_cli_runs_mandatory_weather_and_guards_registration(monkeypatch, capsys, argv, registered):
     hours = pd.date_range("2024-01-01", periods=12, freq="h", tz="UTC")
     frame = pd.DataFrame({
         "ts_utc": hours, "lag_1h": np.arange(12) * 4, "demand_mwh": np.arange(12) * 4 + 4,
@@ -75,6 +73,7 @@ def test_cli_runs_full_ablation_and_guards_registration(monkeypatch, capsys, arg
     })
     fitted = []
     predicted = []
+    expected_weather = [wt.WEATHER_FEATURES[m] for m in wt.WEATHER_METRICS]
 
     class Model:
         def fit(self, x, y):
@@ -84,7 +83,7 @@ def test_cli_runs_full_ablation_and_guards_registration(monkeypatch, capsys, arg
         def predict(self, x):
             predicted.append(x.index.tolist())
             weather = [column for column in self.columns if column in wt.WEATHER_FEATURES.values()]
-            error = 0.0 if weather == list(winning_features) else (1.0 if not weather else 0.5 + len(weather) / 10)
+            error = 0.0 if weather == expected_weather else 1.0
             return np.full(len(x), 4.0 - error)
 
     monkeypatch.setattr(wt.config, "TRAIN_SPLIT", (0.5, 0.25, 0.25))
@@ -99,31 +98,27 @@ def test_cli_runs_full_ablation_and_guards_registration(monkeypatch, capsys, arg
 
     wt.main(argv)
     result = json.loads(capsys.readouterr().out)
-    assert len(fitted) == 8
+    assert len(fitted) == 2
     assert all(index == [5, 4, 3, 2, 1, 0] and target == [4] * 6 for index, _, target in fitted)
-    assert predicted == [[8, 7, 6], [11, 10, 9]] * 8
+    assert predicted == [[8, 7, 6], [11, 10, 9]] * 2
     assert result["metrics"]["baseline"]["val"]["mae"] == 1.0
     assert result["metrics"]["persistence"]["test"]["mae"] == 4.0
-    expected_winner = next(
-        name for name, columns in wt.candidate_features(["lag_1h"]).items()
-        if columns == ["lag_1h", *winning_features]
-    )
-    assert result["winner"] == expected_winner
+    assert result["winner"] == "all_weather"
     assert result["promotion_gate_passed"]
-    assert result["promotion_live_compatible"] == (set(winning_features) <= wt.LIVE_WEATHER_FEATURES)
+    assert result["promotion_live_compatible"]
     assert result["registered_version"] == ("7" if registered else None)
-    assert log.call_count == 8
+    assert log.call_count == 2
     baseline = log.call_args_list[0].args[0]
     winner = next(call.args[0] for call in log.call_args_list if call.args[0]["tags"].get("ablation_winner") == "true")
     assert all(call.kwargs["experiment"] == wt.EXPERIMENT for call in log.call_args_list)
     assert baseline["tags"]["feature_list"] == "lag_1h"
-    assert winner["tags"]["feature_list"] == ",".join(("lag_1h", *winning_features))
+    assert winner["tags"]["feature_list"] == ",".join(("lag_1h", *expected_weather))
     assert winner["tags"]["target_mode"] == "diff"
     assert winner["tags"]["paired_baseline_run_id"] == "histgb_diff_baseline_run"
     assert winner["metrics"]["test_persistence_mae"] == 4.0
     if registered:
         register.assert_called_once_with(
-            f"histgb_diff_{expected_winner}_uri", wt.MODEL_NAME, wt.MODEL_ALIAS, tags=winner["tags"],
+            "histgb_diff_all_weather_uri", wt.MODEL_NAME, wt.MODEL_ALIAS, tags=winner["tags"],
         )
     else:
         register.assert_not_called()

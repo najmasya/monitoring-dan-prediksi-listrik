@@ -213,3 +213,6 @@ def test_airflow_dag_syntax_and_structure():
     assert "verify_ingestion_manifest" in content
     assert "retries" in content
     assert "retry_exponential_backoff" in content
+    assert 'payload = {"dataset": "all"}' in content
+    assert '"start_date": start_str' not in content
+    assert '"end_date": end_str' not in content

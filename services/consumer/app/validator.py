@@ -32,7 +32,7 @@ class SchemaValidator:
         self._load_schemas()
 
     def _load_schemas(self) -> None:
-        schema_names = ["envelope", "demand", "generation", "fuel_generation", "dlq"]
+        schema_names = ["envelope", "demand", "generation", "fuel_generation", "weather", "dlq"]
         for name in schema_names:
             file_path = self.schemas_dir / f"{name}.json"
             if not file_path.exists():
@@ -76,7 +76,21 @@ class SchemaValidator:
         if not isinstance(data, dict):
             return False, "Field 'data' harus berupa JSON object"
 
-        return self.validate_payload(topic, data)
+        ok_payload, err_payload = self.validate_payload(topic, data)
+        if not ok_payload:
+            return False, err_payload
+
+        if topic == "weather":
+            if data["city"] != event.get("partition_key"):
+                return False, "Weather city must match partition_key"
+            if data["datetime"] != event.get("event_time"):
+                return False, "Weather datetime must match event_time"
+            for metric in ("temperature_2m", "relative_humidity_2m", "precipitation"):
+                value = data[metric]
+                if value is not None and not math.isfinite(value):
+                    return False, f"Weather metric {metric} must be finite or null"
+
+        return True, None
 
 _GLOBAL_VALIDATOR: SchemaValidator | None = None
 

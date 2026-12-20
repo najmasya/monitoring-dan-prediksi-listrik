@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from app import benchmark, features
+from services.trainer.app import benchmark, features
 
 EXPECTED_CANDIDATES = [
     "random_forest_diff",

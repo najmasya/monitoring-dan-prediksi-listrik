@@ -16,9 +16,11 @@ from botocore.exceptions import ClientError
 
 TEMPERATURE_FEATURE = "temperature_2m_lag_24h"
 HUMIDITY_FEATURE = "relative_humidity_2m_lag_24h"
+PRECIPITATION_FEATURE = "precipitation_lag_24h"
 WEATHER_FEATURES = {
     TEMPERATURE_FEATURE: "temperature_2m",
     HUMIDITY_FEATURE: "relative_humidity_2m",
+    PRECIPITATION_FEATURE: "precipitation",
 }
 MIN_COVERAGE = 0.8
 

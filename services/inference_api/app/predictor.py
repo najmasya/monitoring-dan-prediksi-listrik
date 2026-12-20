@@ -214,9 +214,17 @@ def predict(payload: dict[str, Any], model: ChampionModel | None = None) -> Pred
 
     try:
         loaded = model.raw if model.is_loaded() else model.load()
-        if loaded is None or set(model.features) & set(WEATHER_FEATURES):
-            raise ValueError("model tanpa cuaca belum tersedia")
-        value = _score(model, loaded, row, lag_1h, lag_24h)
+        if loaded is None:
+            raise ValueError("model belum tersedia")
+        score_row = dict(row)
+        model_weather = [f for f in (model.features or []) if f in WEATHER_FEATURES]
+        if model_weather:
+            cutoff = min(parse_observation_time(payload) or event_ts, datetime.now(timezone.utc))
+            weather_values = load_weather_features(target_ts, cutoff, model_weather)
+            if weather_values is None or not all(math.isfinite(v) for v in weather_values.values()):
+                raise ValueError("cakupan cuaca historis tidak mencukupi")
+            score_row.update(weather_values)
+        value = _score(model, loaded, score_row, lag_1h, lag_24h)
         return Prediction(
             value=value,
             status="ok",

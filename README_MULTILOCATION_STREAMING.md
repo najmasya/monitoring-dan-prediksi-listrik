@@ -39,10 +39,9 @@ Implementasi sistem streaming cuaca real-time dengan interval **1 menit** untuk 
                                 │
               ┌─────────────────┼─────────────────┐
               │                 │                 │
-        ┌─────▼─────┐    ┌─────▼─────┐    ┌──────▼──────┐
-        │  weather_ │    │  weather_ │    │  weather_   │
-        │  jakarta  │    │ surabaya  │    │   medan     │
-        └───────────┘    └───────────┘    └─────────────┘
+        ┌───────────────────────────────────────────────┐
+        │ topic: weather (partition key: city slug)    │
+        └───────────────────────────────────────────────┘
               │                 │                 │
         ┌─────▼─────┐    ┌─────▼─────┐    ┌──────▼──────┐
         │ National  │    │  Weather  │    │  Renewable  │
@@ -88,7 +87,7 @@ docker exec -it $(docker-compose ps -q kafka) \
 # Check messages
 docker exec -it $(docker-compose ps -q kafka) \
   kafka-console-consumer --bootstrap-server localhost:9092 \
-  --topic weather_jakarta --from-beginning --max-messages 3
+  --topic weather --from-beginning --max-messages 3
 ```
 
 ## ⚙️ Configuration
@@ -99,7 +98,7 @@ docker exec -it $(docker-compose ps -q kafka) \
 # Open Meteo Streaming
 WEATHER_POLL_INTERVAL=60           # 1 menit (detik)
 WEATHER_POLL_TIMEOUT=10           # Timeout API (detik)
-KAFKA_TOPIC_WEATHER=weather.      # Prefix topic
+KAFKA_TOPIC_WEATHER=weather       # Shared topic; city is the partition key
 
 # Multi-Location Coordinates
 WEATHER_LOCATION_JAKARTA_LAT=-6.2088
@@ -132,14 +131,19 @@ multilocation-producer:
 
 ## 📊 Data Schema
 
-### Per Lokasi (Contoh: weather_jakarta)
+### Per Lokasi (topic `weather`, key `jakarta`)
 ```json
 {
   "event_id": "weather:jakarta:1702309200000",
   "event_time": "2024-12-11T23:40:00Z",
+  "ingest_time": "2024-12-11T23:40:01Z",
+  "payload_version": "2.0.0",
   "source": "open_meteo_multilocation",
-  "stream_type": "weather_telemetry",
+  "partition_key": "jakarta",
+  "stream_type": "live_telemetry",
   "data": {
+    "city": "jakarta",
+    "datetime": "2024-12-11T23:40:00Z",
     "location": "jakarta",
     "location_name": "Jakarta",
     "latitude": -6.2088,
@@ -163,8 +167,18 @@ multilocation-producer:
 {
   "event_id": "national:summary:1702309200000",
   "event_time": "2024-12-11T23:40:00Z",
-  "stream_type": "national_summary",
+  "ingest_time": "2024-12-11T23:40:01Z",
+  "payload_version": "2.0.0",
+  "source": "open_meteo_multilocation",
+  "partition_key": "national",
+  "stream_type": "live_telemetry",
   "data": {
+    "city": "national",
+    "datetime": "2024-12-11T23:40:00Z",
+    "weather_kind": "national_summary",
+    "temperature_2m": 27.8,
+    "relative_humidity_2m": 72.5,
+    "precipitation": null,
     "country": "Indonesia",
     "zone": "ID",
     "national_weather_factor": 1.032,

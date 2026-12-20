@@ -33,6 +33,7 @@ class Settings:
     topic_demand: str = os.getenv("KAFKA_TOPIC_DEMAND", "demand")
     topic_generation: str = os.getenv("KAFKA_TOPIC_GENERATION", "generation")
     topic_fuel_generation: str = os.getenv("KAFKA_TOPIC_FUEL_GENERATION", "fuel_generation")
+    topic_weather: str = os.getenv("KAFKA_TOPIC_WEATHER", "weather")
     topic_dlq: str = os.getenv("KAFKA_TOPIC_DLQ", "dlq")
     consumer_group: str = os.getenv("KAFKA_CONSUMER_GROUP", "stream-consumer-node-a")
     allowed_lateness_minutes: int = int(os.getenv("ALLOWED_LATENESS_MINUTES", "180"))

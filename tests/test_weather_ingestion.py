@@ -94,20 +94,41 @@ def test_backfill_keeps_completed_months_when_archive_lags(monkeypatch):
     )
 
 
+def kafka_producer(fail_at=None):
+    producer = Mock()
+    published = []
+
+    def produce(**kwargs):
+        published.append(kwargs)
+        if fail_at == len(published):
+            raise RuntimeError("Kafka unavailable")
+        kwargs["callback"](None, None)
+
+    producer.produce.side_effect = produce
+    producer.flush.return_value = 0
+    producer.published = published
+    return producer
+
+
 def test_stream_event_uses_source_time_and_stable_key(monkeypatch):
     cities = backfill.load_cities(["medan"])
     fetch = Mock(return_value={"current": {
         "time": "2026-02-10T00:15:00+07:00", "temperature_2m": 27, "precipitation": None,
     }})
     monkeypatch.setattr(stream, "fetch_weather", fetch)
-    s3 = Mock()
+    producer = kafka_producer()
     for _ in range(2):
-        assert stream.poll_once(None, s3, "lake", cities, "mock-forecast", 10)
-    first, second = [call.kwargs for call in s3.put_object.call_args_list]
-    assert first == second
-    assert first["Bucket"] == "lake"
-    assert first["Key"] == "bronze/stream/weather/city=medan/date=2026-02-09/20260209T171500Z.json"
-    assert json.loads(first["Body"]) == {
+        assert stream.poll_once(None, producer, "weather", cities, "mock-forecast", 10)
+    first, second = producer.published
+    assert first["topic"] == second["topic"] == "weather"
+    assert first["key"] == second["key"] == b"medan"
+    first_event = json.loads(first["value"])
+    second_event = json.loads(second["value"])
+    assert first_event["event_id"] == second_event["event_id"] == "weather:medan:2026-02-09T17-15-00Z"
+    assert first_event["event_time"] == first_event["data"]["datetime"]
+    assert first_event["partition_key"] == "medan"
+    assert first_event["stream_type"] == "live_telemetry"
+    assert first_event["data"] == {
         "city": "medan", "datetime": "2026-02-09T17:15:00Z", "temperature_2m": 27.0,
         "relative_humidity_2m": None, "precipitation": None,
     }
@@ -118,10 +139,10 @@ def test_stream_one_city_failure_does_not_block_other_cities(monkeypatch):
     monkeypatch.setattr(stream, "fetch_weather", Mock(side_effect=[
         {"current": {"temperature_2m": 27}}, {"current": {"time": "2026-02-10T00:15"}},
     ]))
-    s3 = Mock()
-    assert not stream.poll_once(None, s3, "lake", cities, "mock-forecast", 10)
-    assert json.loads(s3.put_object.call_args.kwargs["Body"])["city"] == "medan"
-    s3.put_object.assert_called_once()
+    producer = kafka_producer()
+    assert not stream.poll_once(None, producer, "weather", cities, "mock-forecast", 10)
+    assert json.loads(producer.published[0]["value"])["data"]["city"] == "medan"
+    producer.produce.assert_called_once()
 
 
 def test_stream_records_poll_and_write_metrics(monkeypatch):
@@ -130,14 +151,13 @@ def test_stream_records_poll_and_write_metrics(monkeypatch):
         {"current": {"time": "2026-02-10T00:15", "temperature_2m": 27}},
         {"current": {"time": "2026-02-10T00:15", "temperature_2m": 28}},
     ]))
-    s3 = Mock()
-    s3.put_object.side_effect = [None, RuntimeError("MinIO unavailable")]
+    producer = kafka_producer(fail_at=2)
     success_before = stream.WEATHER_POLL_TOTAL.labels(city="jakarta", status="success")._value.get()
     failure_before = stream.WEATHER_POLL_TOTAL.labels(city="medan", status="failure")._value.get()
     writes_before = stream.WEATHER_WRITE_FAILURES_TOTAL.labels(city="medan")._value.get()
     duration_before = stream.WEATHER_POLL_DURATION_SECONDS.labels(city="jakarta")._sum.get()
 
-    assert not stream.poll_once(None, s3, "lake", cities, "mock-forecast", 10)
+    assert not stream.poll_once(None, producer, "weather", cities, "mock-forecast", 10)
 
     assert stream.WEATHER_POLL_TOTAL.labels(city="jakarta", status="success")._value.get() == success_before + 1
     assert stream.WEATHER_POLL_TOTAL.labels(city="medan", status="failure")._value.get() == failure_before + 1

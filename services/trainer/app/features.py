@@ -13,6 +13,21 @@ BASE_FEATURES = [
     "rolling_std_24h",
 ]
 OPTIONAL_FEATURES = ["lag_24h", "lag_168h"]
+WEATHER_FEATURES = [
+    "temperature_2m_lag_24h",
+    "relative_humidity_2m_lag_24h",
+    "precipitation_lag_24h",
+]
+DAILY_WEATHER_FEATURES = [
+    "temperature_2m_lag_1d",
+    "relative_humidity_2m_lag_1d",
+    "precipitation_lag_1d",
+]
+WEEKLY_WEATHER_FEATURES = [
+    "temperature_2m_lag_1w",
+    "relative_humidity_2m_lag_1w",
+    "precipitation_lag_1w",
+]
 
 
 def _complete_hourly_grid(frame):
@@ -60,6 +75,7 @@ def select_features(frame, min_non_null=10):
     for column in OPTIONAL_FEATURES:
         if column in frame.columns and frame[column].notna().sum() >= min_non_null:
             columns.append(column)
+    columns.extend(c for c in WEATHER_FEATURES if c in frame.columns)
     model_frame = frame.dropna(subset=columns + [TARGET]).reset_index(drop=True)
     return model_frame, columns
 
@@ -135,7 +151,9 @@ def select_daily_features(frame, target=DAILY_TARGET):
         column if not column.startswith(("lag_", "rolling_")) else f"{prefix}_{column}"
         for column in DAILY_BASE_FEATURES
     ]
-    columns = [column for column in columns if column in frame.columns]
+    columns = [column for column in columns if column in frame.columns] + [
+        c for c in DAILY_WEATHER_FEATURES if c in frame.columns
+    ]
     model_frame = frame.dropna(subset=columns + [target]).reset_index(drop=True)
     return model_frame, columns
 
@@ -187,6 +205,8 @@ def select_weekly_features(frame, target=WEEKLY_TARGET):
         column if not column.startswith(("lag_", "rolling_")) else f"{prefix}_{column}"
         for column in WEEKLY_BASE_FEATURES
     ]
-    columns = [column for column in columns if column in frame.columns]
+    columns = [column for column in columns if column in frame.columns] + [
+        c for c in WEEKLY_WEATHER_FEATURES if c in frame.columns
+    ]
     model_frame = frame.dropna(subset=columns + [target]).reset_index(drop=True)
     return model_frame, columns

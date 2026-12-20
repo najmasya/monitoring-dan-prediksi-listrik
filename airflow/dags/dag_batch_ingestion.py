@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import datetime
-import json
 import os
+from typing import Any
 
 from airflow.decorators import dag, task
 from airflow.models import Variable
@@ -44,23 +44,14 @@ def batch_ingestion_pipeline():
         return "healthy"
 
     @task
-    def trigger_batch_run(
-        health_status: str,
-        data_interval_start: datetime.datetime | None = None,
-        data_interval_end: datetime.datetime | None = None,
-    ) -> dict[str, Any]:
+    def trigger_batch_run(health_status: str) -> dict[str, Any]:
 
         url = f"{BATCH_INGEST_URL.rstrip('/')}/run"
         token = Variable.get("JOB_RUNNER_TOKEN", default_var=JOB_RUNNER_TOKEN)
 
-        start_str = data_interval_start.isoformat() if data_interval_start else None
-        end_str = data_interval_end.isoformat() if data_interval_end else None
-
-        payload = {
-            "dataset": "all",
-            "start_date": start_str,
-            "end_date": end_str,
-        }
+        # The configured source is a historical snapshot, not a daily partition.
+        # Date-bounded ingestion is handled explicitly by the backfill endpoint.
+        payload = {"dataset": "all"}
         headers = {
             "X-Token": token,
             "Content-Type": "application/json",

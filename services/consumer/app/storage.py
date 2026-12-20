@@ -53,17 +53,27 @@ class StreamStorageManager:
         event_id = event.get("event_id", "event")
         safe_event_id = event_id.replace(":", "_")
 
-        raw_bytes = json.dumps(event, ensure_ascii=False, indent=2).encode("utf-8")
+        stored_event = event
+        storage_topic = topic
+        weather_city = None
+        if topic == self.settings.topic_weather:
+            data = event.get("data", {})
+            weather_city = data.get("city") if isinstance(data, dict) else None
+            if weather_city:
+                stored_event = data
+                storage_topic = f"weather/city={weather_city}"
+
+        raw_bytes = json.dumps(stored_event, ensure_ascii=False, indent=2).encode("utf-8")
 
         base_dir = self._resolve_local_raw_dir()
-        stream_dir = base_dir / "stream" / topic / date_folder
+        stream_dir = base_dir / "stream" / storage_topic / date_folder
         stream_dir.mkdir(parents=True, exist_ok=True)
 
         local_file = stream_dir / f"{safe_event_id}.json"
         local_file.write_bytes(raw_bytes)
 
         jsonl_file = stream_dir / f"{topic}_{date_folder}.jsonl"
-        compact_line = json.dumps(event, ensure_ascii=False) + "\n"
+        compact_line = json.dumps(stored_event, ensure_ascii=False) + "\n"
         with open(jsonl_file, "a", encoding="utf-8") as f:
             f.write(compact_line)
 
@@ -71,7 +81,9 @@ class StreamStorageManager:
         s3_key = None
 
         if self._s3_client is not None:
-            if self.settings.bronze_stream_prefix:
+            if weather_city:
+                prefix = f"bronze/stream/weather/city={weather_city}/date={date_folder}"
+            elif self.settings.bronze_stream_prefix:
                 prefix = f"{self.settings.bronze_stream_prefix.rstrip('/')}/{topic}/date={date_folder}"
             else:
                 prefix = f"{self.settings.bronze_prefix}/stream/{topic}/{date_folder}"

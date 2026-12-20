@@ -32,10 +32,16 @@ Output tersimpan di `backups/<timestamp>/` berisi:
 - `manifest.json` (daftar file, ukuran byte, SHA-256 checksum, dan `serving_row_counts_before`)
 
 ### 2.2 Melakukan Restore + Verifikasi Checksum
+Restore bersifat destruktif untuk tiga database PostgreSQL. Hentikan service aplikasi yang menulis atau membaca database sebelum menjalankannya; service PostgreSQL harus tetap berjalan. Script menolak restore tanpa `-ConfirmRestore`, memverifikasi checksum, dan menjalankan setiap dump dalam satu transaksi dengan `ON_ERROR_STOP=1`.
+
 ```powershell
-.\infra\scripts\backup-restore.ps1 -Action restore -BackupDir .\backups\<timestamp>
+$stack = @('--env-file', '.env', '-p', 'energy-intel-single-node', '-f', 'deploy/single-node/docker-compose.yml')
+$apps = @('producer', 'consumer', 'weather-stream', 'batch-ingest', 'airflow-webserver', 'airflow-scheduler', 'mlflow', 'trainer', 'inference-api', 'serving-api', 'dashboard')
+docker compose @stack stop $apps
+.\infra\scripts\backup-restore.ps1 -Action restore -BackupDir .\backups\<timestamp> -ProjectName energy-intel-single-node -ConfirmRestore
+docker compose @stack start $apps
 ```
-Script otomatis memvalidasi SHA-256 seluruh file terhadap `manifest.json` sebelum melakukan restore ke PostgreSQL, lalu mencetak perbandingan row count **before vs after**.
+Script otomatis memvalidasi SHA-256 seluruh file terhadap `manifest.json` sebelum melakukan restore ke PostgreSQL. Restore gagal jika perintah SQL gagal atau row count **before vs after** berbeda. Satu transaksi melindungi setiap database secara terpisah; tidak ada transaksi tunggal yang mencakup ketiga database, sehingga safety backup terbaru tetap wajib disiapkan.
 
 ### 2.3 Uji Restart Komponen (Fault Recovery)
 ```powershell
